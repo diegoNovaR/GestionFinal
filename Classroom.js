@@ -294,6 +294,54 @@ function obtenerActividadesRegistradasLocalmente(instancia) {
 }
 
 /**
+ * Obtiene de Classroom los investigadores asignados a una tarea, el estado de su entrega y el archivo
+ * de su copia de la plantilla. La usa Reportes (P4) para localizar y leer la copia de cada investigador.
+ * Requiere los permisos de lista de estudiantes y de correos de perfil en appsscript.json.
+ * @param {string} idClase ID de la clase de Classroom.
+ * @param {string} idTarea ID de la tarea (CourseWork).
+ * @returns {Array<{idUsuario: string, nombre: string, correo: string, estado: string, idArchivo: string}>} Entradas.
+ */
+function obtenerCopiasInvestigadores(idClase, idTarea) {
+  var estudiantes = [];
+  var token = '';
+  do {
+    var parametros = { pageSize: 100 };
+    if (token) parametros.pageToken = token;
+    var respuesta = Classroom.Courses.Students.list(idClase, parametros);
+    (respuesta.students || []).forEach(function(e) { estudiantes.push(e); });
+    token = respuesta.nextPageToken || '';
+  } while (token);
+
+  var entregasPorUsuario = {};
+  token = '';
+  do {
+    var parametrosEntrega = { pageSize: 100 };
+    if (token) parametrosEntrega.pageToken = token;
+    var respuestaEntregas = Classroom.Courses.CourseWork.StudentSubmissions.list(idClase, idTarea, parametrosEntrega);
+    (respuestaEntregas.studentSubmissions || []).forEach(function(e) { entregasPorUsuario[e.userId] = e; });
+    token = respuestaEntregas.nextPageToken || '';
+  } while (token);
+
+  return estudiantes.map(function(estudiante) {
+    var entrega = entregasPorUsuario[estudiante.userId] || {};
+    var entregada = entrega.state === 'TURNED_IN' || entrega.state === 'RETURNED';
+    var idArchivo = '';
+    var adjuntos = (entrega.assignmentSubmission && entrega.assignmentSubmission.attachments) || [];
+    for (var i = 0; i < adjuntos.length; i += 1) {
+      if (adjuntos[i].driveFile && adjuntos[i].driveFile.id) { idArchivo = adjuntos[i].driveFile.id; break; }
+    }
+    var perfil = estudiante.profile || {};
+    return {
+      idUsuario: estudiante.userId,
+      nombre: perfil.name && perfil.name.fullName ? perfil.name.fullName : '',
+      correo: perfil.emailAddress || '',
+      estado: entregada ? (entrega.late ? 'Tardía' : 'Puntual') : 'Pendiente',
+      idArchivo: entregada ? idArchivo : ''
+    };
+  });
+}
+
+/**
  * Consulta las tareas (CourseWork) de una clase mediante la API de Classroom.
  * @param {string} idClase ID de la clase.
  * @returns {Array<Object>} Lista de tareas de la clase.
@@ -415,7 +463,6 @@ function validarActividadServidor(idClase, titulo, descripcion, fecha, hora, idP
   if (!fechaEsValida) throw new Error('Debe seleccionar una fecha de vencimiento válida');
   if (partesHora[0] > 23 || partesHora[1] > 59) throw new Error('Debe seleccionar una hora de vencimiento válida');
   if (!idPlantilla) throw new Error('Debe seleccionar una plantilla de seguimiento');
-  if (idPlantilla === ID_PLANTILLA_INVALIDA) throw new Error('La plantilla seleccionada tiene una estructura inválida');
   var vencimiento = obtenerVencimientoUtc(fecha, hora).instante;
   if (vencimiento.getTime() <= new Date().getTime()) throw new Error('La fecha y hora de vencimiento deben ser posteriores al momento actual');
 }

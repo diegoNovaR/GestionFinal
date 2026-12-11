@@ -1,5 +1,5 @@
-/** Identificador simulado para pruebas de validación de plantilla inválida. */
-var ID_PLANTILLA_INVALIDA = 'mock-plantilla-seguimiento-invalida';
+/** Nombre de la hoja de catálogos de la plantilla maestra, requerida pero sin lectura de datos propia. */
+var HOJA_VALIDACION_BASE = 'Base';
 
 /**
  * Obtiene la configuración de Drive de una instancia: valida la instancia y lista las plantillas
@@ -43,6 +43,7 @@ function obtenerConfiguracionDrive(instancia) {
         mimeType === 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet';
 
       if (esPlantilla) {
+        var validacion = validarEstructuraPlantilla_(archivo);
         plantillas.push({
           id: archivo.getId(),
           nombre: archivo.getName(),
@@ -50,46 +51,16 @@ function obtenerConfiguracionDrive(instancia) {
           tamanoBytes: archivo.getSize(),
           ultimaModificacion: archivo.getLastUpdated().toISOString(),
           frecuenciaUso: 0,
-          estructuraValida: true,
-          mensajeErrorEstructura: '',
-          erroresEstructura: [],
+          estructuraValida: validacion.valida,
+          mensajeErrorEstructura: validacion.valida ? '' : 'No se puede usar esta plantilla porque no cumple con la estructura mínima de seguimiento.',
+          erroresEstructura: validacion.erroresEstructura,
+          hojasValidacion: validacion.hojasValidacion,
           enlaceWeb: 'https://drive.google.com/open?id=' + archivo.getId()
         });
       }
     }
 
     aplicarFrecuenciasUsoDesdeTareas(plantillas, idInstancia);
-
-    plantillas.push({
-      id: ID_PLANTILLA_INVALIDA,
-      nombre: 'Plantilla de prueba - estructura inválida',
-      formato: 'Google Sheets',
-      tamanoBytes: 0,
-      ultimaModificacion: new Date().toISOString(),
-      frecuenciaUso: 0,
-      estructuraValida: false,
-      mensajeErrorEstructura: 'No se puede usar esta plantilla porque no cumple con la estructura mínima de seguimiento.',
-      erroresEstructura: [
-        'No se encontraron los marcadores obligatorios {{ESTUDIANTE}} y {{CRITERIO}}.',
-        'Falta la hoja principal Matriz de Seguimiento.',
-        'No existen las columnas mínimas de evaluación: Ponderación, Evidencia y Retroalimentación.'
-      ],
-      hojasValidacion: [
-        { nombre: 'Reg. Investigador', errores: ['No se encontró el rótulo DNI en D4.', 'Falta el rótulo CORREO en D10.'] },
-        { nombre: 'Eventos académicos', errores: ['Falta el encabezado NOMBRE DEL EVENTO en B4.'] },
-        { nombre: 'Conferencia', errores: ['Falta el encabezado TÍTULO DEL ARTÍCULO en B4.'] },
-        { nombre: 'Journal', errores: ['No se encontró la hoja Journal.'] },
-        { nombre: 'Revistas (editor)', errores: ['Falta el encabezado NOMBRE DE LA REVISTA en B4.'] },
-        { nombre: 'Proyectos externos', errores: ['Falta el encabezado Título del proyecto en D4.'] },
-        { nombre: 'Control Proyectos externos', errores: ['Falta el encabezado Enlace en G6.'] },
-        { nombre: 'Proyectos internos', errores: ['No se encontró la sección Actividades del primer bloque en D8:D17.'] },
-        { nombre: 'Semilleros', errores: ['Falta el rótulo Nombre del Semillero en C4.'] },
-        { nombre: 'Grupo Investigación', errores: ['Falta el rótulo Investigador responsable en C10.'] },
-        { nombre: 'Otras publicaciones', errores: ['Falta el encabezado Título publicación en B4.'] },
-        { nombre: 'Base', errores: ['No se encontró la hoja Base de catálogos.'] }
-      ],
-      enlaceWeb: 'https://docs.google.com/spreadsheets/d/mock-plantilla-invalida'
-    });
 
     var configuracion = {
       estado: 'verificada',
@@ -189,6 +160,94 @@ function obtenerFrecuenciasUsoDesdeTareas(plantillas, instancia) {
     console.error('No se pudo almacenar temporalmente la frecuencia de plantillas', error);
   }
   return frecuencias;
+}
+
+/**
+ * Valida la estructura real de una plantilla de seguimiento (FA-005): que existan sus hojas y los
+ * encabezados mínimos de cada una. Usa el mismo mapa de la plantilla (PLANTILLA_HOJAS,
+ * PLANTILLA_TABLAS, PLANTILLA_INVESTIGADOR, PLANTILLA_FICHAS, en ReportesDatos.js) que la lectura
+ * de datos de Reportes, así ambas siempre coinciden.
+ * @param {GoogleAppsScript.Drive.File} archivo Archivo de la plantilla en Drive.
+ * @returns {{valida: boolean, erroresEstructura: Array<string>, hojasValidacion: Array<{nombre: string, errores: Array<string>}>}}
+ */
+function validarEstructuraPlantilla_(archivo) {
+  var hojasValidacion = [];
+  var erroresEstructura = [];
+  var libro;
+  try {
+    libro = SpreadsheetApp.openById(archivo.getId());
+  } catch (error) {
+    erroresEstructura.push('No se pudo abrir el archivo como hoja de cálculo.');
+    return { valida: false, erroresEstructura: erroresEstructura, hojasValidacion: hojasValidacion };
+  }
+
+  Object.keys(PLANTILLA_HOJAS).forEach(function(categoria) {
+    var nombreHoja = PLANTILLA_HOJAS[categoria];
+    var hoja = libro.getSheetByName(nombreHoja);
+    var errores = !hoja
+      ? ['No se encontró la hoja ' + nombreHoja + '.']
+      : validarEncabezadosHojaPlantilla_(categoria, leerValoresHojaPlantilla_(hoja));
+    hojasValidacion.push({ nombre: nombreHoja, errores: errores });
+    errores.forEach(function(error) { erroresEstructura.push(nombreHoja + ': ' + error); });
+  });
+
+  var erroresBase = libro.getSheetByName(HOJA_VALIDACION_BASE) ? [] : ['No se encontró la hoja ' + HOJA_VALIDACION_BASE + '.'];
+  hojasValidacion.push({ nombre: HOJA_VALIDACION_BASE, errores: erroresBase });
+  erroresBase.forEach(function(error) { erroresEstructura.push(HOJA_VALIDACION_BASE + ': ' + error); });
+
+  return { valida: erroresEstructura.length === 0, erroresEstructura: erroresEstructura, hojasValidacion: hojasValidacion };
+}
+
+/**
+ * Lee la zona de trabajo de una hoja de la plantilla (mismo tamaño que usa la lectura de datos).
+ * @param {GoogleAppsScript.Spreadsheet.Sheet} hoja Hoja a leer.
+ * @returns {Array<Array<*>>} Valores de la hoja.
+ */
+function leerValoresHojaPlantilla_(hoja) {
+  var filas = Math.min(hoja.getLastRow() || 1, REPORTE_FILAS_LECTURA);
+  var columnas = Math.min(hoja.getLastColumn() || 1, REPORTE_COLUMNAS_LECTURA);
+  return hoja.getRange(1, 1, filas, columnas).getValues();
+}
+
+/**
+ * Valida los encabezados mínimos de una hoja de la plantilla según su categoría.
+ * @param {string} categoria Clave de PLANTILLA_HOJAS.
+ * @param {Array<Array<*>>} valores Valores leídos de la hoja.
+ * @returns {Array<string>} Errores encontrados (vacío si todo está presente).
+ */
+function validarEncabezadosHojaPlantilla_(categoria, valores) {
+  if (categoria === 'investigador') {
+    return Object.keys(PLANTILLA_INVESTIGADOR).reduce(function(errores, clave) {
+      var etiqueta = PLANTILLA_INVESTIGADOR[clave].etiqueta;
+      if (!buscarEtiquetaPlantilla_(valores, etiqueta)) errores.push('No se encontró la etiqueta "' + etiqueta + '".');
+      return errores;
+    }, []);
+  }
+
+  if (categoria === 'semilleros' || categoria === 'grupos') {
+    var reglasFicha = PLANTILLA_FICHAS[categoria];
+    var errores = [];
+    if (!buscarEtiquetaPlantilla_(valores, reglasFicha.nombre)) errores.push('No se encontró la etiqueta "' + reglasFicha.nombre + '".');
+    if (!buscarEtiquetaPlantilla_(valores, reglasFicha.responsable)) errores.push('No se encontró la etiqueta "' + reglasFicha.responsable + '".');
+    return errores;
+  }
+
+  var definicion = PLANTILLA_TABLAS[categoria];
+  var posicionAncla = null;
+  for (var f = 0; f < valores.length && !posicionAncla; f += 1) {
+    for (var c = 0; c < (valores[f] || []).length; c += 1) {
+      if (normalizarTextoPlantilla_(valores[f][c]) === definicion.ancla) { posicionAncla = { fila: f, columna: c }; break; }
+    }
+  }
+  if (!posicionAncla) return ['No se encontró el encabezado "' + definicion.ancla + '".'];
+
+  var filaEncabezado = valores[posicionAncla.fila];
+  return Object.keys(definicion.campos).reduce(function(errores, campo) {
+    var textoCampo = definicion.campos[campo];
+    var encontrado = filaEncabezado.some(function(celda) { return normalizarTextoPlantilla_(celda) === textoCampo; });
+    if (!encontrado) errores.push('Falta el encabezado "' + textoCampo + '" junto a "' + definicion.ancla + '".');
+    return errores;
+  }, []);
 }
 
 /**
