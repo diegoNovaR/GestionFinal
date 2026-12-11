@@ -106,7 +106,7 @@
           Plantilla de seguimiento <span class="text-red-500">*</span>
         </label>
         <div
-          x-data="selectorPersonalizado({ id: 'activityTemplate', etiqueta: 'Plantilla de seguimiento', textoInicial: 'Selecciona una plantilla', requerido: true, descripcion: 'templateError', opciones: () => form.plantillas.map(p => ({ valor: p.id, etiqueta: p.nombre, meta: 'Usada ' + (p.frecuenciaUso || 0) + ' veces' })), deshabilitado: () => form.cargando || form.generando, error: () => form.errorCampo('plantilla') })"
+          x-data="selectorPersonalizado({ id: 'activityTemplate', etiqueta: 'Plantilla de seguimiento', textoInicial: 'Selecciona una plantilla', requerido: true, descripcion: 'templateError', opciones: () => form.plantillas.map(p => ({ valor: p.id, etiqueta: p.nombre, meta: p.frecuenciaUso == null ? '' : 'Usada ' + p.frecuenciaUso + ' veces' })), deshabilitado: () => form.cargando || form.generando, error: () => form.errorCampo('plantilla') })"
           x-modelable="seleccion"
           x-model="form.datos.idPlantilla"
           @seleccion="form.datos.idPlantilla = $event.detail; form.tocados.plantilla = true; form.comprobarPlantilla()"
@@ -144,9 +144,10 @@
                 <i data-lucide="check-circle-2" class="h-2.5 w-2.5"></i>Estructura válida
               </span>
             </div>
-            <div class="text-[11px] text-emerald-700">
+            <!-- Formulario | Frecuencia de Uso (#templateFrequency): Criterio Reactividad (FA-003) - Se omite en silencio cuando el servidor no pudo calcular la frecuencia (frecuenciaUso nulo). -->
+            <div x-show="form.plantilla?.frecuenciaUso != null" class="text-[11px] text-emerald-700">
               Frecuencia de uso:
-              <span id="templateFrequency" x-text="(form.plantilla?.frecuenciaUso || 0) + ' veces'" class="font-semibold text-emerald-800">0 veces</span>
+              <span id="templateFrequency" x-text="form.plantilla?.frecuenciaUso + ' veces'" class="font-semibold text-emerald-800">0 veces</span>
             </div>
           </div>
         </div>
@@ -184,7 +185,7 @@
               </span>
             </div>
             <p id="invalidTemplateMessage" x-text="form.plantilla?.mensajeErrorEstructura || 'La plantilla tiene una estructura inválida.'" class="text-xs text-red-800"></p>
-            <div id="invalidTemplateSheetDetails" x-show="Boolean(form.plantilla?.hojasValidacion?.length)" aria-live="polite" aria-atomic="true">
+            <div id="invalidTemplateSheetDetails" x-show="form.hojasInvalidas.length > 0" aria-live="polite" aria-atomic="true">
               <p id="invalidTemplateSheetName" x-text="'Hoja ' + (form.hojaError + 1) + ' de ' + form.hojasInvalidas.length + ' · ' + form.detalleHoja.nombre" class="mt-1 font-semibold text-xs text-red-950"></p>
             </div>
             <!-- Formulario | Lista de Errores de Validación (#invalidTemplateErrors): Criterio Reactividad (Poblamiento con x-for) - Recorre declarativamente la lista de errores devuelta por la validación del servidor mediante <template x-for="(error, indice) in form.detalleHoja.errores" :key="indice"> y genera cada elemento <li>. -->

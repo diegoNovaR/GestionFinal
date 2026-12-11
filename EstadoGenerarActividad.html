@@ -42,7 +42,8 @@ App.crearEstadoFormulario = function () {
     get hojasInvalidas() {
       var p = this.plantilla;
       if (!p || p.estructuraValida) return [];
-      return p.hojasValidacion && p.hojasValidacion.length ? p.hojasValidacion :
+      var conErrores = (p.hojasValidacion || []).filter(h => h && h.errores && h.errores.length);
+      return conErrores.length ? conErrores :
         [{ nombre: 'Estructura', errores: p.erroresEstructura || [p.mensajeErrorEstructura || 'Plantilla no compatible.'] }];
     },
     get detalleHoja() { return this.hojasInvalidas[this.hojaError] || { nombre: '', errores: [] }; },
@@ -178,7 +179,7 @@ App.crearEstadoFormulario = function () {
           var actividad = resultado.actividad;
           App.estado.actividades = [actividad].concat(App.estado.actividades.filter(a => a.idClase !== actividad.idClase || a.idTarea !== actividad.idTarea));
         }
-        p.frecuenciaUso = Number(p.frecuenciaUso || 0) + 1;
+        if (p.frecuenciaUso != null) p.frecuenciaUso = Number(p.frecuenciaUso) + 1;
         Alpine.store('actividades').pagina = 1;
         this.abierto = false; this.modal = 'exito';
       } catch (error) {
