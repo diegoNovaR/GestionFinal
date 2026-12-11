@@ -1,0 +1,206 @@
+<script>
+// Agrupaciones de producción.
+document.addEventListener('alpine:init', function () {
+  const PUBLICACIONES = ['articulos', 'conferencias'];
+  const PROYECTOS = ['internos', 'externos'];
+  const COLORES_CATEGORIA = ['#011fa4', '#2563eb', '#0891b2', '#0f766e', '#7c3aed', '#64748b'];
+
+  Alpine.store('reportesGrupos', {
+    // ===== Estado propio (antes: App.reportes.desgloseGrupo / paginaGrupos y los inputs del DOM) =====
+    desglose: 'categorias',
+    busqueda: '',
+    mostrarVacios: false,
+    pagina: 1,
+    porPagina: 10,
+
+    // Filtros, registros y grupos vienen del store de Angélica (solo se leen dentro de getters y métodos).
+    get produccion() { return Alpine.store('reportesProduccion'); },
+    get visible() { return ['facultades', 'lineas'].includes(this.produccion.vista); },
+    get esFacultades() { return this.produccion.vista === 'facultades'; },
+    get campo() { return this.esFacultades ? 'facultad' : 'linea'; },
+    // En facultades no hay "publicaciones": se usa "categorias" (igual que el código viejo).
+    get desgloseEfectivo() { return this.esFacultades && this.desglose === 'publicaciones' ? 'categorias' : this.desglose; },
+
+    // ===== Textos =====
+    get titulo() { return this.esFacultades ? 'Proyectos por facultad' : 'Producción por línea de investigación'; },
+    get etiquetaBusqueda() { return this.esFacultades ? 'Buscar en la comparación de facultades' : 'Buscar en la comparación de líneas'; },
+    get descripcion() {
+      return (this.esFacultades
+        ? 'Proyectos internos y externos según su facultad declarada; no se atribuyen publicaciones a facultades.'
+        : 'Revistas, conferencias, proyectos internos y externos, semilleros y grupos según las líneas declaradas en cada registro.')
+        + ' Elegir un grupo filtra los indicadores y registros, sin ocultar los demás en la comparación. Los demás filtros sí se aplican al comparativo.';
+    },
+    get contexto() {
+      var m = this.modelo;
+      return m.total + ' registros únicos · ' + m.investigadores + ' investigadores · ' + m.sinClasificar + ' sin '
+        + (this.esFacultades ? 'facultad' : 'línea') + ' declarada. '
+        + (this.esFacultades ? '' : 'Las entidades con varias líneas aparecen en cada una; las filas no se suman como total único. ')
+        + 'Búsqueda, vacíos y paginación solo acotan la comparación; los indicadores y el PDF usan los filtros superiores.';
+    },
+
+    // ===== Cálculos (porta resumenGruposReporte y columnasGrupoReporte) =====
+    /**
+     * Columnas del desglose: nombre, color, cómo sacar el valor de una fila y el filtro que aplica al pulsarla.
+     * @param {string} vista 'facultades' o 'lineas'.
+     * @param {string} desglose 'categorias', 'proyectos' o 'publicaciones'.
+     * @returns {Array<Object>} Columnas del desglose.
+     */
+    columnasDe(vista, desglose) {
+      if (desglose === 'proyectos') {
+        return ['Aprobado', 'En desarrollo', 'Finalizado', 'otros-proyectos'].map(function (estado, i) {
+          return { nombre: estado === 'otros-proyectos' ? 'Otros estados' : estado, color: ['#011fa4', '#2563eb', '#0f766e', '#94a3b8'][i], valor: function (f) { return f.estados[estado]; }, filtro: { categoria: '', estadoRegistro: estado } };
+        });
+      }
+      if (desglose === 'publicaciones') {
+        return [
+          { nombre: 'Aceptadas', color: '#2563eb', valor: function (f) { return f.aceptadas; }, filtro: { categoria: '', estadoRegistro: 'Aceptado' } },
+          { nombre: 'Publicadas', color: '#0f766e', valor: function (f) { return f.publicadas; }, filtro: { categoria: '', estadoRegistro: 'Publicado' } },
+          { nombre: 'Otros estados', color: '#94a3b8', valor: function (f) { return f.otrasPublicaciones; }, filtro: { categoria: '', estadoRegistro: 'otros-publicaciones' } }
+        ];
+      }
+      return this.produccion.categoriasDeVista(vista).map(function (c, i) {
+        return { nombre: c[1], color: COLORES_CATEGORIA[i], valor: function (f) { return f.categorias[c[0]]; }, filtro: { categoria: c[0] } };
+      });
+    },
+    /**
+     * Arma una fila por facultad o línea con sus conteos.
+     * @param {boolean} comparar true para la pantalla (conserva todos los grupos); false para el PDF (respeta el grupo elegido).
+     * @returns {{vista: string, registros: Array, filas: Array, total: number, investigadores: number, sinClasificar: number}} Modelo del comparativo.
+     */
+    construirModelo(comparar) {
+      var p = this.produccion, vista = p.vista;
+      if (!this.visible || !p.datos) return { vista: vista, registros: [], filas: [], total: 0, investigadores: 0, sinClasificar: 0 };
+      var registros = comparar ? p.registrosComparables : p.registrosFiltrados;
+      var seleccionado = p.grupo;
+      var categoriasVista = p.categoriasDeVista(vista);
+      var filas = p.gruposDisponibles.filter(function (g) { return comparar || !seleccionado || seleccionado === g.id; }).map(function (g) {
+        var propios = registros.filter(function (r) { return p.clavesGrupo(r, vista).includes(g.id); });
+        var categorias = {};
+        categoriasVista.forEach(function (c) { categorias[c[0]] = propios.filter(function (r) { return r.categoria === c[0]; }).length; });
+        var proyectos = propios.filter(function (r) { return PROYECTOS.includes(r.categoria); });
+        var publicaciones = propios.filter(function (r) { return PUBLICACIONES.includes(r.categoria); });
+        var estados = {};
+        ['Aprobado', 'En desarrollo', 'Finalizado'].forEach(function (e) { estados[e] = proyectos.filter(function (r) { return r.estado === e; }).length; });
+        estados['otros-proyectos'] = proyectos.length - estados.Aprobado - estados['En desarrollo'] - estados.Finalizado;
+        return {
+          id: g.id, nombre: g.nombre, total: propios.length, categorias: categorias, estados: estados,
+          proyectos: proyectos.length, publicaciones: publicaciones.length,
+          aceptadas: publicaciones.filter(function (r) { return r.estado === 'Aceptado'; }).length,
+          publicadas: publicaciones.filter(function (r) { return r.estado === 'Publicado'; }).length,
+          otrasPublicaciones: publicaciones.filter(function (r) { return !['Aceptado', 'Publicado'].includes(r.estado); }).length,
+          investigadores: Array.from(new Set(propios.flatMap(function (r) { return r.investigadores; }))),
+          registros: propios
+        };
+      });
+      return {
+        vista: vista, registros: registros, filas: filas, total: registros.length,
+        investigadores: new Set(registros.flatMap(function (r) { return r.investigadores; })).size,
+        sinClasificar: registros.filter(function (r) { return p.clavesGrupo(r, vista)[0].startsWith('__sin_'); }).length
+      };
+    },
+    get modelo() { return this.construirModelo(true); },
+    get columnas() { return this.visible ? this.columnasDe(this.produccion.vista, this.desgloseEfectivo) : []; },
+    normalizar(texto) { return String(texto).normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLocaleLowerCase('es'); },
+    totalFila(fila, columnas) { return (columnas || this.columnas).reduce(function (t, c) { return t + c.valor(fila); }, 0); },
+
+    // Filas que pasan la búsqueda y el check "incluir grupos sin registros".
+    get filasGrupo() {
+      var q = this.normalizar(this.busqueda.trim());
+      var columnas = this.columnas, self = this;
+      return this.modelo.filas.filter(function (f) {
+        return (self.mostrarVacios || self.totalFila(f, columnas) > 0) && self.normalizar(f.nombre).includes(q);
+      });
+    },
+
+    // ===== Paginación (10 por página) =====
+    get totalPaginas() { return Math.max(1, Math.ceil(this.filasGrupo.length / this.porPagina)); },
+    get paginaActual() { return Math.min(this.pagina, this.totalPaginas); },
+    get inicio() { return (this.paginaActual - 1) * this.porPagina; },
+    get paginaDeFilas() { return this.filasGrupo.slice(this.inicio, this.inicio + this.porPagina); },
+    get textoPaginacion() {
+      var n = this.filasGrupo.length;
+      return n ? 'Grupos ' + (this.inicio + 1) + ' a ' + Math.min(this.inicio + this.porPagina, n) + ' de ' + n : '0 grupos';
+    },
+
+    // Filas de la tabla ya preparadas: el HTML solo las recorre con x-for.
+    get filasTabla() {
+      var campo = this.campo, columnas = this.columnas, self = this;
+      return this.paginaDeFilas.map(function (f) {
+        var filtroGrupo = {}; filtroGrupo[campo] = f.id;
+        return {
+          id: f.id, nombre: f.nombre, filtro: filtroGrupo, total: self.totalFila(f, columnas),
+          seleccionada: self.produccion.grupo === f.id,
+          celdas: columnas.map(function (c, i) {
+            var filtro = Object.assign({}, c.filtro); filtro[campo] = f.id;
+            var valor = c.valor(f);
+            return { clave: i, valor: valor, filtro: filtro, descripcion: f.nombre + ' | ' + c.nombre + ': ' + valor };
+          })
+        };
+      });
+    },
+
+    // ===== Filtros por clic (usan los de Angélica: el filtro se aplica a toda la pantalla y al PDF) =====
+    activo(filtro) { return this.produccion.filtroActivo(filtro); },
+    filtrar(filtro) { this.produccion.alternarFiltro(filtro); },
+    etiquetaFiltro(filtro, descripcion) { return (this.activo(filtro) ? 'Quitar filtro: ' : 'Filtrar por: ') + descripcion; },
+
+    // ===== Gráfico Chart.js (barras apiladas). Todo se arma con .map() para no pasar proxies de Alpine =====
+    get configGrafico() {
+      var pagina = this.paginaDeFilas, columnas = this.columnas, campo = this.campo, almacen = this;
+      if (!this.visible || !pagina.length) return null;
+      var opciones = App.barrasReporte.opciones(true, true);
+      opciones.responsive = true;
+      opciones.maintainAspectRatio = false;
+      opciones.animation = window.matchMedia('(prefers-reduced-motion: reduce)').matches ? false : { duration: 250 };
+      opciones.scales.x.stacked = true;
+      opciones.scales.y.stacked = true;
+      opciones.scales.y.ticks.callback = function (valor) {
+        var fila = pagina[valor]; if (!fila) return '';
+        var limite = this.chart.width < 500 ? 18 : 42;
+        return fila.nombre.length > limite ? fila.nombre.slice(0, limite - 1) + '…' : fila.nombre;
+      };
+      // Se difiere con setTimeout porque aplicar el filtro redibuja (destruye) el gráfico que atiende el clic.
+      opciones.plugins.legend.onClick = function (evento, item) {
+        var filtro = columnas[item.datasetIndex].filtro;
+        setTimeout(function () { almacen.filtrar(filtro); }, 0);
+      };
+      opciones.plugins.tooltip.callbacks = { title: function (items) { return items.length ? pagina[items[0].dataIndex].nombre : ''; } };
+      opciones.onClick = function (evento, elementos) {
+        if (!elementos.length) return;
+        var columna = columnas[elementos[0].datasetIndex], fila = pagina[elementos[0].index];
+        if (!columna || !fila) return;
+        var filtro = Object.assign({}, columna.filtro); filtro[campo] = fila.id;
+        setTimeout(function () { almacen.filtrar(filtro); }, 0);
+      };
+      opciones.onHover = function (evento, elementos, chart) { chart.canvas.style.cursor = elementos.length ? 'pointer' : 'default'; };
+      return {
+        type: 'bar',
+        data: {
+          labels: pagina.map(function (f) { return f.nombre; }),
+          datasets: columnas.map(function (c) { return { label: c.nombre, data: pagina.map(function (f) { return c.valor(f); }), backgroundColor: c.color, maxBarThickness: 24 }; })
+        },
+        options: opciones
+      };
+    },
+
+    // Vuelve al estado inicial (cambio de pestaña, clase o tarea).
+    reiniciar() { this.desglose = 'categorias'; this.busqueda = ''; this.mostrarVacios = false; this.pagina = 1; }
+  });
+
+  Alpine.data('gruposReportes', function () {
+    return {
+      g: Alpine.store('reportesGrupos'),
+      init: function () {
+        var self = this;
+        // Al cambiar búsqueda, vacíos o desglose se vuelve a la página 1.
+        ['g.busqueda', 'g.mostrarVacios', 'g.desglose'].forEach(function (k) { self.$watch(k, function () { self.g.pagina = 1; }); });
+        // Al cambiar de pestaña, clase o tarea la vista de grupos vuelve a su estado inicial (lo que hacía el código viejo).
+        this.$watch(function () {
+          var p = Alpine.store('reportesProduccion'), r = Alpine.store('reportes');
+          return p.vista + '|' + r.claseId + '|' + r.tareaId;
+        }, function () { self.g.reiniciar(); });
+      }
+    };
+  });
+});
+</script>

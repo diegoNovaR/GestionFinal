@@ -98,6 +98,7 @@
       </details>
       <!-- Reportes | Descripción del alcance (#reportScopeDescription): Criterio Reactividad (Poblamiento) - x-text="p.descripcionAlcance" se recalcula con cualquier filtro. -->
       <div id="reportScopeDescription" class="mt-4 rounded-lg bg-slate-50 px-3 py-2 text-xs leading-relaxed text-slate-600" aria-live="polite" x-text="p.descripcionAlcance"></div>
+      <p x-show="r.tareaActual && !p.registrosTarea.length" class="mt-3 rounded-lg border border-slate-200 bg-slate-50 px-3 py-2 text-xs font-medium text-slate-600">No hay registros de producción de investigación para esta tarea.</p>
       <!-- Reportes | Filtros activos (#reportActiveFilters): Criterio Reactividad (Poblamiento) - x-for sobre p.chipsActivos; cada chip quita su filtro con p.quitarFiltro. El PDF lee estos botones. -->
       <div id="reportActiveFilters" class="mt-3 flex flex-wrap gap-2" role="group" aria-label="Filtros de producción activos">
         <template x-for="chip in p.chipsActivos" :key="chip.clave">

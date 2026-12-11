@@ -1,0 +1,22 @@
+<script>
+// Reportes | Helper de gráficos: dibuja, actualiza y destruye instancias Chart.js por canvas.
+App.graficos = {
+  _instancias: new WeakMap(),
+  /**
+   * Dibuja un gráfico en el canvas destruyendo el anterior si existía.
+   * @param {HTMLCanvasElement} canvas Elemento donde se dibuja.
+   * @param {Object|null} config Configuración de Chart.js; null limpia el gráfico.
+   */
+  dibujar(canvas, config) {
+    const previo = this._instancias.get(canvas);
+    if (previo) previo.destroy();
+    this._instancias.delete(canvas);
+    if (config && typeof Chart !== 'undefined') {
+      const instancia = new Chart(canvas, config);
+      this._instancias.set(canvas, instancia);
+      // Si el contenedor aún estaba oculto al crearlo (x-show de la vista), se vuelve a medir cuando ya se mostró.
+      requestAnimationFrame(() => requestAnimationFrame(() => { if (canvas.isConnected && this._instancias.get(canvas) === instancia) instancia.resize(); }));
+    }
+  }
+};
+</script>

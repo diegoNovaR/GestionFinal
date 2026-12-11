@@ -1,0 +1,42 @@
+<script>
+// Carga, entregas y gráficos compartidos.
+// Reportes | Helpers de barras compartidos con el PDF (si ya existen, no se pisan).
+App.barrasReporte = {
+  opciones: function (horizontal, leyenda) {
+    return {
+      indexAxis: horizontal ? 'y' : 'x',
+      layout: { padding: { top: 15, right: 22 } },
+      plugins: {
+        legend: { display: Boolean(leyenda), position: 'bottom', labels: { usePointStyle: true, boxWidth: 8, font: { family: 'Inter', size: 11 } } },
+        tooltip: { backgroundColor: '#0f172a', padding: 12, titleFont: { family: 'Inter', size: 12 }, bodyFont: { family: 'Inter', size: 12 } }
+      },
+      scales: {
+        x: { beginAtZero: true, border: { display: false }, grid: { display: horizontal, color: '#f1f5f9' }, ticks: { precision: 0, color: '#64748b', font: { family: 'Inter', size: 11 }, maxRotation: 0, autoSkip: false } },
+        y: { beginAtZero: true, border: { display: false }, grid: { display: !horizontal, color: '#f1f5f9' }, ticks: { precision: 0, color: '#475569', font: { family: 'Inter', size: 11 } } }
+      }
+    };
+  },
+  etiquetas: {
+    id: 'valoresReporte',
+    afterDatasetsDraw: function (chart) {
+      if (chart.config.type !== 'bar') return;
+      var ctx = chart.ctx;
+      var horizontal = chart.options.indexAxis === 'y';
+      ctx.save();
+      ctx.font = '600 11px Inter, sans-serif';
+      ctx.fillStyle = '#0f172a';
+      ctx.textBaseline = horizontal ? 'middle' : 'bottom';
+      ctx.textAlign = horizontal ? 'left' : 'center';
+      chart.data.datasets.forEach(function (dataset, indice) {
+        if (!chart.isDatasetVisible(indice)) return;
+        chart.getDatasetMeta(indice).data.forEach(function (barra, i) {
+          if (dataset.data[i] == null) return;
+          var punto = barra.tooltipPosition();
+          ctx.fillText(String(dataset.data[i]), punto.x + (horizontal ? 7 : 0), punto.y - (horizontal ? 0 : 5));
+        });
+      });
+      ctx.restore();
+    }
+  }
+};
+</script>
