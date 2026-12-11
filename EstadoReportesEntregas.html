@@ -1,0 +1,277 @@
+<script>
+// Reportes | Registro Alpine: store reportes (estado, getters y acciones del CU-002) y componente vistaReportes.
+document.addEventListener('alpine:init', function () {
+  Alpine.store('reportes', {//crear un objeto reactivo -- cualquier parte lo puede leer
+    cargando: false, cargado: false, error: '', datos: null,
+    claseId: '', tareaId: '',
+    busqueda: '', filtroSeguimiento: '', pagina: 1, porPagina: 10,
+    expandido: '', generandoPdf: false, mensajePdf: '',
+
+    /**
+     * Pide al servidor los datos del reporte.
+     * @param {boolean} [forzar] Si es true, vuelve a pedir los datos aunque ya estén cargados.
+     */
+    async cargar(forzar = false) {
+      if (this.cargando || (this.cargado && !forzar)) return;
+      this.cargando = true;
+      this.error = '';
+      try {
+        let datos = null;
+        let ultimoError = null;
+        // FA-001: máximo 3 intentos usando exclusivamente Apps Script mediante App.servidor.
+        for (let intento = 1; intento <= 3; intento++) {
+          try {
+            datos = await App.servidor('obtenerReporteCompleto', forzar);
+            if (!datos || !datos.catalogos || !Array.isArray(datos.clases) || !Array.isArray(datos.tareas)
+              || !Array.isArray(datos.investigadores) || !Array.isArray(datos.entregas) || !Array.isArray(datos.registros)) {
+              throw new Error('Respuesta de reportes no válida.');
+            }
+            ultimoError = null;
+            break;
+          } catch (e) {
+            ultimoError = e;
+            console.error('Intento ' + intento + ' de 3 al cargar reportes:', e);
+          }
+        }
+        if (ultimoError || !datos) throw ultimoError || new Error('No se recibieron datos.');
+        this.datos = datos;
+        this.cargado = true;
+        // Se espera un ciclo para que la lista de clases se pinte antes de fijar la selección (ver seleccionarClase).
+        await Promise.resolve();
+        await this.seleccionarClase(datos.clases.length ? String(datos.clases[0].id) : '');
+      } catch (e) {
+        console.error('Error al cargar reportes:', e);
+        this.error = 'No se pueden obtener los reportes en este momento. Verifica tu conexión o contacta al administrador si el problema continúa.';
+      } finally {
+        this.cargando = false;
+      }
+    },
+
+    get clases() { return this.datos ? this.datos.clases : []; },
+    // Tareas de la clase elegida, la más reciente primero (mismo orden que el módulo legacy).
+    get tareas() {
+      return this.datos ? this.datos.tareas.filter(t => String(t.idClase) === String(this.claseId)).sort((a, b) => b.fecha.localeCompare(a.fecha)) : [];
+    },
+    get tareaActual() { return this.tareas.find(t => String(t.id) === String(this.tareaId)) || null; },
+    get textoContexto() {
+      var tarea = this.tareaActual;
+      return tarea ? tarea.titulo + ' · Corte al ' + tarea.fecha.split('-').reverse().join('/') : 'Selecciona una clase con tareas de investigación.';
+    },
+
+    // ===== Fase 2 · Sección 1 (entregas): cálculos sin tocar el DOM =====
+    // Opciones del filtro de seguimiento.
+    opcionesSeguimiento: [{ value: '', label: 'Todos los investigadores' }, { value: 'recibida', label: 'Presentaron la plantilla' }, { value: 'puntual', label: 'Entrega a tiempo' }, { value: 'tardia', label: 'Entrega tardía' }, { value: 'pendiente', label: 'Sin entrega' }, { value: 'sin-registros', label: 'Entregó sin registros' }, { value: 'con-registros', label: 'Entregó con registros' }],
+
+    // Entregas de la tarea elegida, cada una con su investigador y los registros que informó (solo si presentó la plantilla).
+    get entregasDeTarea() {
+      if (!this.tareaActual) return [];
+      var idTarea = String(this.tareaId);
+      var entregas = this.datos.entregas.filter(e => String(e.idTarea) === idTarea);
+      var recibidos = new Set(entregas.filter(e => e.estado !== 'Pendiente').map(e => e.idInvestigador));
+      var registros = this.datos.registros.filter(r => String(r.idTarea) === idTarea && r.investigadores.some(id => recibidos.has(id)));
+      return entregas.map(e => ({
+        ...e,
+        investigador: this.datos.investigadores.find(i => i.id === e.idInvestigador) || null,
+        registros: e.estado === 'Pendiente' ? [] : registros.filter(r => r.investigadores.includes(e.idInvestigador))
+      }));
+    },
+
+    /**
+     * Indica si una entrega cumple el filtro de seguimiento elegido.
+     * @param {Object} e Entrega con sus registros (elemento de entregasDeTarea).
+     * @returns {boolean} true si debe mostrarse con this.filtroSeguimiento.
+     */
+    coincideSeguimiento(e) {
+      var recibida = e.estado !== 'Pendiente';
+      switch (this.filtroSeguimiento) {
+        case 'recibida': return recibida;
+        case 'puntual': return e.estado === 'Puntual';
+        case 'tardia': return e.estado === 'Tardía';
+        case 'pendiente': return e.estado === 'Pendiente';
+        case 'sin-registros': return recibida && !e.registros.length;
+        case 'con-registros': return recibida && e.registros.length > 0;
+        default: return true;
+      }
+    },
+    // Entregas que coinciden con la búsqueda (nombre o DNI) y el filtro de seguimiento.
+    get investigadoresFiltrados() {
+      var q = this.busqueda.trim().toLocaleLowerCase('es');
+      return this.entregasDeTarea.filter(e => e.investigador
+        && (!q || e.investigador.nombre.toLocaleLowerCase('es').includes(q) || String(e.investigador.dni).includes(q))
+        && this.coincideSeguimiento(e));
+    },
+    get totalPaginas() { return Math.max(1, Math.ceil(this.investigadoresFiltrados.length / this.porPagina)); },
+    // Página mostrada: si 'pagina' quedó fuera de rango (por ejemplo tras filtrar) se usa la última.
+    get paginaActual() { return Math.min(this.pagina, this.totalPaginas); },
+    // Filas de la página actual.
+    get paginaInvestigadores() {
+      var desde = (this.paginaActual - 1) * this.porPagina;
+      return this.investigadoresFiltrados.slice(desde, desde + this.porPagina);
+    },
+    get textoRango() {
+      var total = this.investigadoresFiltrados.length;
+      if (!total) return '0 investigadores';
+      var desde = (this.paginaActual - 1) * this.porPagina;
+      return 'Mostrando ' + (desde + 1) + ' a ' + Math.min(desde + this.porPagina, total) + ' de ' + total;
+    },
+    // Texto del filtro de seguimiento activo ('' si no hay).
+    get etiquetaFiltroSeguimiento() {
+      var o = this.opcionesSeguimiento.find(f => f.value === this.filtroSeguimiento);
+      return o && o.value ? o.label : '';
+    },
+    // Filas de la tabla ya preparadas para pintar (insignia, producción y conteos).
+    get filasTabla() {
+      return this.paginaInvestigadores.map(e => {
+        var pendiente = e.estado === 'Pendiente';
+        var propios = e.registros;
+        var insignia = pendiente ? ['destructive', 'circle-x', 'Sin entrega'] : e.estado === 'Tardía' ? ['warning', 'clock', 'Tardía'] : ['success', 'circle-check', 'A tiempo'];
+        return {
+          id: e.investigador.id, investigador: e.investigador, pendiente: pendiente, registros: propios,
+          claseInsignia: 'ui-badge ui-badge--' + insignia[0], icono: insignia[1], estadoTexto: insignia[2],
+          produccion: pendiente ? 'No disponible' : propios.length ? 'Con registros' : 'Sin registros',
+          destacarProduccion: !pendiente && !propios.length,
+          total: pendiente ? '—' : propios.length,
+          publicaciones: pendiente ? '—' : propios.filter(r => ['articulos', 'conferencias', 'otras'].includes(r.categoria)).length,
+          proyectos: pendiente ? '—' : propios.filter(r => ['internos', 'externos'].includes(r.categoria)).length
+        };
+      });
+    },
+    /**
+     * Detalle de una fila expandida: RENACYT, mensaje si no hay registros y registros agrupados por categoría.
+     * @param {Object} fila Elemento de filasTabla.
+     */
+    detalleInvestigador(fila) {
+      var i = fila.investigador;
+      var grupos = Alpine.store('reportesProduccion').categorias.map(c => ({ titulo: c[1], lista: fila.registros.filter(r => r.categoria === c[0]) })).filter(g => g.lista.length).map(g => ({
+        titulo: g.titulo + ' (' + g.lista.length + ')',
+        registros: g.lista.map(r => {
+          var publicacion = ['articulos', 'conferencias'].includes(r.categoria);
+          var meta = ['editorial', 'semilleros', 'grupos', 'otras'].includes(r.categoria) ? [] : ['Estado: ' + r.estado];
+          if (publicacion) meta = meta.concat(['Indexación: ' + (r.indexacion || 'Sin informar'), (r.categoria === 'articulos' ? 'Cuartil: ' + (r.cuartil || 'Sin informar') : 'Ranking: ' + (r.ranking || 'Sin informar')), 'H-index: ' + (r.hIndex == null ? 'Sin informar' : r.hIndex)]);
+          if (r.categoria === 'eventos') meta.push('Rol: ' + r.rol);
+          if (r.facultad) meta.push('Facultad: ' + r.facultad);
+          if ((r.lineas || []).length) meta.push('Líneas: ' + r.lineas.join(', '));
+          return { id: r.id, titulo: r.titulo, meta: meta.join(' · ') };
+        })
+      }));
+      return {
+        renacyt: 'RENACYT: ' + (i.renacyt || 'Sin registro informado') + (i.nivelRenacyt ? ' · ' + i.nivelRenacyt : ''),
+        vacio: fila.registros.length ? '' : (fila.pendiente ? 'Entrega pendiente; no hay producción disponible para este corte.' : 'La entrega no contiene registros de producción.'),
+        grupos: grupos
+      };
+    },
+
+    // Acciones de la tabla y los filtros (reemplazan los listeners del código viejo).
+    alternarExpandido(id) { this.expandido = this.expandido === id ? '' : id; },
+    // Aplica o quita un filtro de seguimiento (pastel, leyenda y tarjetas).
+    alternarSeguimiento(valor) { this.filtroSeguimiento = this.filtroSeguimiento === valor ? '' : valor; },
+    irAPagina(n) { this.pagina = Math.min(Math.max(1, n), this.totalPaginas); this.expandido = ''; },
+
+    // Conteo de entregas por estado (los textos visibles se arman aparte).
+    get totalesEntrega() {
+      var e = this.entregasDeTarea;
+      var recibidas = e.filter(x => x.estado !== 'Pendiente').length;
+      return {
+        asignados: e.length,
+        recibidas: recibidas,
+        puntuales: e.filter(x => x.estado === 'Puntual').length,
+        tardias: e.filter(x => x.estado === 'Tardía').length,
+        pendientes: e.length - recibidas,
+        sinRegistros: e.filter(x => x.estado !== 'Pendiente' && !x.registros.length).length,
+        porcentaje: e.length ? Math.round(recibidas * 100 / e.length) : 0
+      };
+    },
+    // Tarjetas de resumen de la parte superior.
+    get metricas() {
+      var t = this.totalesEntrega;
+      return [
+        { clave: 'asignados', etiqueta: 'Investigadores asignados', valor: t.asignados, icono: 'users', filtro: '', detalle: 'En la tarea seleccionada' },
+        { clave: 'recibidas', etiqueta: 'Entregas recibidas', valor: t.recibidas, icono: 'file-check', filtro: '', detalle: t.porcentaje + '% de los asignados' },
+        { clave: 'pendientes', etiqueta: 'Sin entrega', valor: t.pendientes, icono: 'clock', filtro: 'pendiente', detalle: 'Plantilla no presentada' },
+        { clave: 'sin-registros', etiqueta: 'Entregó sin registros', valor: t.sinRegistros, icono: 'file-warning', filtro: 'sin-registros', detalle: 'Plantilla presentada sin registros' }
+      ];
+    },
+    // Porcentaje con el formato de la pantalla actual (ej. "33,3%").
+    porcentajeEntrega(cantidad) {
+      var total = this.totalesEntrega.asignados;
+      return total ? (cantidad * 100 / total).toLocaleString('es-PE', { maximumFractionDigits: 1 }) + '%' : '0%';
+    },
+    // Leyenda del pastel: una fila por estado, con su filtro y color.
+    get gruposEntrega() {
+      var t = this.totalesEntrega;
+      return [
+        { nombre: 'A tiempo', filtro: 'puntual', cantidad: t.puntuales, color: '#047857' },
+        { nombre: 'Tarde', filtro: 'tardia', cantidad: t.tardias, color: '#fbbf24' },
+        { nombre: 'Sin entregar', filtro: 'pendiente', cantidad: t.pendientes, color: '#b91c1c' }
+      ].map(g => ({ ...g, texto: g.nombre + ' · ' + g.cantidad + ' (' + this.porcentajeEntrega(g.cantidad) + ')' }));
+    },
+    // Descripción accesible del pastel (para el aria-label del canvas).
+    get descripcionGraficoEntregas() {
+      return 'Entregas de la tarea: ' + this.gruposEntrega.map(g => g.nombre + ' ' + g.cantidad + ' (' + this.porcentajeEntrega(g.cantidad) + ')').join(', ');
+    },
+    get textoTotalesEntrega() {
+      var t = this.totalesEntrega;
+      return 'Presentaron: ' + t.recibidas + ' de ' + t.asignados + ' (' + this.porcentajeEntrega(t.recibidas) + '). Sin entregar: ' + t.pendientes + '.';
+    },
+    get textoCoincidencias() {
+      return this.investigadoresFiltrados.length + ' de ' + this.totalesEntrega.asignados + ' investigadores coinciden. Ver detalle abre la información en la misma fila. El pastel conserva el total de la tarea.';
+    },
+    // Configuración Chart.js del pastel de entregas (null si no hay investigadores asignados).
+    get configGraficoEntregas() {
+      var grupos = this.gruposEntrega;
+      if (!this.totalesEntrega.asignados) return null;
+      var sel = this.filtroSeguimiento;
+      var pct = c => this.porcentajeEntrega(c);
+      return {
+        type: 'pie',
+        data: { labels: grupos.map(g => g.nombre), datasets: [{ data: grupos.map(g => g.cantidad), backgroundColor: grupos.map(g => g.color), borderWidth: 3, borderColor: '#ffffff', offset: grupos.map(g => sel === g.filtro ? 10 : 0), hoverOffset: 5 }] },
+        options: {
+          responsive: true, maintainAspectRatio: false,
+          animation: window.matchMedia('(prefers-reduced-motion: reduce)').matches ? false : { duration: 250 },
+          layout: { padding: 8 },
+          plugins: { legend: { display: false }, tooltip: { callbacks: { label: c => c.label + ': ' + c.raw + ' (' + pct(c.raw) + ')' } } },
+          // Pulsar una porción aplica o quita ese filtro (igual que su leyenda).
+          // Se difiere con setTimeout porque aplicar el filtro redibuja (destruye) el gráfico que está atendiendo el clic.
+          onClick: (evento, elementos) => { if (elementos.length) { var filtro = grupos[elementos[0].index].filtro; setTimeout(() => this.alternarSeguimiento(filtro), 0); } },
+          onHover: (evento, elementos, chart) => { chart.canvas.style.cursor = elementos.length ? 'pointer' : 'default'; }
+        },
+        plugins: [{ id: 'cantidadesEntrega', afterDatasetsDraw: function (chart) {
+          var ctx = chart.ctx;
+          ctx.save(); ctx.font = '700 14px Inter, sans-serif'; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+          chart.getDatasetMeta(0).data.forEach(function (arco, i) { if (!grupos[i].cantidad) return; var p = arco.tooltipPosition(); ctx.fillStyle = i === 1 ? '#0f172a' : '#ffffff'; ctx.fillText(String(grupos[i].cantidad), p.x, p.y); });
+          ctx.restore();
+        } }]
+      };
+    },
+
+    /** Elige una clase y, como el módulo legacy, deja seleccionada su tarea más reciente. */
+    async seleccionarClase(id) {
+      this.claseId = String(id);
+      // Cambiar la lista de tareas y la tarea elegida en el mismo ciclo deja el texto del selector desactualizado (selectorPersonalizado no vuelve a pintar la etiqueta); se separan en dos ciclos.
+      await Promise.resolve();
+      if (this.claseId !== String(id)) return;
+      this.tareaId = this.tareas.length ? String(this.tareas[0].id) : '';
+      this.reiniciarFiltros();
+    },
+    seleccionarTarea(id) { this.tareaId = String(id); this.reiniciarFiltros(); },
+    reiniciarFiltros() { this.busqueda = ''; this.filtroSeguimiento = ''; this.pagina = 1; this.expandido = ''; }
+  });
+
+  Alpine.data('vistaReportes', () => ({
+    r: Alpine.store('reportes'),
+    dibujarEntregas(canvas, config) {
+      this.$nextTick(() => {
+        if (canvas.isConnected) App.graficos.dibujar(canvas, config);
+      });
+    },
+    init() {
+      // Al cambiar búsqueda o filtro, volver a la página 1.
+      this.$watch('r.busqueda', () => { this.r.pagina = 1; this.r.expandido = ''; });
+      this.$watch('r.filtroSeguimiento', () => { this.r.pagina = 1; this.r.expandido = ''; });
+      this.$watch('r.datos', () => this.$nextTick(App.iconos));
+      // Los íconos Lucide de tarjetas y tabla se vuelven a dibujar cuando cambia lo que se muestra.
+      this.$watch(() => [this.r.tareaId, this.r.paginaActual, this.r.filtroSeguimiento, this.r.busqueda, this.r.expandido].join('|'), () => this.$nextTick(App.iconos));
+    }
+  }));
+});
+</script>

@@ -1,0 +1,446 @@
+<script>
+// Producción de la tarea.
+// Reportes | Registro Alpine: store reportesProduccion (producción, filtros y registros del CU-002) y componente produccionReportes.
+document.addEventListener('alpine:init', function () {
+  // Grupos de categorías que el legacy repite en varias reglas.
+  const PUBLICACIONES = ['articulos', 'conferencias'];
+  const PROYECTOS = ['internos', 'externos'];
+  const SIN_ESTADO = ['editorial', 'semilleros', 'grupos', 'otras'];
+  const ESTADOS_PROYECTO_BASE = ['Aprobado', 'En desarrollo', 'Finalizado'];
+
+  const reducirMovimiento = () => typeof window !== 'undefined' && Boolean(window.matchMedia) && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+  Alpine.store('reportesProduccion', {
+    // ===== Estado =====
+    vista: 'investigadores',
+    investigadorId: '', facultad: '', linea: '',
+    categoria: '', estadoRegistro: '', indexacion: '', clasificacion: '', hIndex: '', rol: '',
+    paginaRegistros: 1, porPagina: 8,
+
+    pestanas: [
+      { clave: 'investigadores', etiqueta: 'Investigadores', id: 'reportTabInvestigadores' },
+      { clave: 'facultades', etiqueta: 'Facultades', id: 'reportTabFacultades' },
+      { clave: 'lineas', etiqueta: 'Líneas de investigación', id: 'reportTabLineas' }
+    ],
+    get pestanaActiva() { return this.pestanas.find(t => t.clave === this.vista); },
+    categorias: [['eventos', 'Eventos académicos'], ['conferencias', 'Conferencias'], ['articulos', 'Artículos en revistas'], ['editorial', 'Participación editorial'], ['externos', 'Proyectos externos'], ['internos', 'Proyectos internos'], ['semilleros', 'Semilleros'], ['grupos', 'Grupos de investigación'], ['otras', 'Otras publicaciones']],
+    gruposHIndex: [{ id: 'mayor10', nombre: 'H-index mayor que 10' }, { id: 'hasta10', nombre: 'H-index hasta 10' }, { id: 'sin', nombre: 'H-index sin informar' }],
+
+    // Núcleo de la Persona A: de aquí salen datos, clase y tarea. Se llama solo dentro de getters y métodos.
+    get base() { return Alpine.store('reportes'); },
+    get datos() { return this.base.datos; },
+
+    // ===== 1. Datos de la tarea (porta registrosReporte y la parte de producción de resumirReporte) =====
+    // Registros únicos de la tarea elegida; solo cuentan los investigadores que presentaron la plantilla.
+    get registrosTarea() {
+      if (!this.datos || !this.base.tareaActual) return [];
+      const idTarea = String(this.base.tareaId);
+      const recibidos = new Set(this.datos.entregas.filter(e => String(e.idTarea) === idTarea && e.estado !== 'Pendiente').map(e => e.idInvestigador));
+      const unicos = new Map();
+      this.datos.registros.filter(r => String(r.idTarea) === idTarea && r.investigadores.some(id => recibidos.has(id))).forEach(r => {
+        const anterior = unicos.get(r.id);
+        unicos.set(r.id, Object.assign({}, r, { investigadores: Array.from(new Set((anterior ? anterior.investigadores : []).concat(r.investigadores))).filter(id => recibidos.has(id)) }));
+      });
+      return Array.from(unicos.values());
+    },
+    // Una fila por investigador asignado a la tarea: su entrega y sus registros propios.
+    get filasTarea() {
+      if (!this.datos || !this.base.tareaActual) return [];
+      const idTarea = String(this.base.tareaId);
+      const registros = this.registrosTarea;
+      return this.datos.entregas.filter(e => String(e.idTarea) === idTarea).map(e => ({
+        entrega: e,
+        investigador: this.datos.investigadores.find(i => i.id === e.idInvestigador),
+        registros: registros.filter(r => r.investigadores.includes(e.idInvestigador))
+      })).filter(f => f.investigador);
+    },
+
+    // ===== 2. Categorías, grupos y opciones de los selectores =====
+    categoriasDeVista(vista) {
+      return this.categorias.filter(c => vista === 'facultades' ? PROYECTOS.includes(c[0]) : vista === 'lineas' ? ['articulos', 'conferencias', 'internos', 'externos', 'semilleros', 'grupos'].includes(c[0]) : true);
+    },
+    get categoriasDisponibles() { return this.categoriasDeVista(this.vista); },
+    // Claves de facultad o línea de un registro; si no declara ninguna se usa la clave "sin ...".
+    clavesGrupo(registro, vista) {
+      const valores = vista === 'facultades' ? [registro.facultad] : registro.lineas || [];
+      const claves = Array.from(new Set(valores.map(v => String(v || '').trim()).filter(Boolean)));
+      return claves.length ? claves : [vista === 'facultades' ? '__sin_facultad__' : '__sin_linea__'];
+    },
+    // Facultades o líneas disponibles (catálogo + las declaradas en los registros), vacío en la vista de investigadores.
+    get gruposDisponibles() {
+      if (this.vista === 'investigadores' || !this.datos) return [];
+      const vista = this.vista;
+      const categorias = this.categoriasDeVista(vista).map(c => c[0]);
+      const declarados = this.registrosTarea.filter(r => categorias.includes(r.categoria)).flatMap(r => this.clavesGrupo(r, vista));
+      const catalogo = vista === 'facultades' ? this.datos.catalogos.facultades : this.datos.catalogos.lineas;
+      return Array.from(new Set([...catalogo, ...declarados])).map(id => ({ id: id, nombre: id === '__sin_facultad__' ? 'Sin facultad declarada' : id === '__sin_linea__' ? 'Sin línea declarada' : id }));
+    },
+    // 'grupo' es la facultad o la línea según la vista; sirve para un único selector con x-model.
+    get grupo() { return this.vista === 'facultades' ? this.facultad : this.linea; },
+    set grupo(valor) { if (this.vista === 'facultades') this.facultad = valor; else this.linea = valor; },
+    get etiquetaGrupo() { return this.vista === 'facultades' ? 'Facultad' : 'Línea de investigación'; },
+    get textoInicialGrupo() { return this.vista === 'facultades' ? 'Todas las facultades' : 'Todas las líneas'; },
+    get opcionesGrupo() { return this.gruposDisponibles.map(g => ({ valor: g.id, etiqueta: g.nombre })); },
+    get opcionesInvestigador() {
+      return this.filasTarea.map(f => ({ valor: f.investigador.id, etiqueta: f.investigador.nombre, meta: f.entrega.estado === 'Pendiente' ? 'Sin entrega' : f.registros.length + ' registros' }));
+    },
+    // Estados que se pueden elegir según la categoría y la vista (misma regla que el legacy).
+    get estadosDisponibles() {
+      if (!this.datos) return [];
+      const c = this.categoria;
+      const cat = this.datos.catalogos;
+      let lista;
+      if (PROYECTOS.includes(c) || this.vista === 'facultades') lista = [...(c === 'internos' ? cat.estadosProyectoInterno : cat.estadosProyecto), 'otros-proyectos'];
+      else if (c === 'eventos') lista = [...cat.estadosEvento];
+      else if (PUBLICACIONES.includes(c)) lista = [...cat.estadosArticulo, 'otros-publicaciones'];
+      else if (c) lista = [];
+      else lista = Array.from(new Set([...cat.estadosProyecto, ...cat.estadosArticulo, ...cat.estadosEvento, 'otros-proyectos', 'otros-publicaciones']));
+      return lista.map(s => ({ valor: s, etiqueta: s === 'otros-proyectos' ? 'Otros estados de proyectos' : s === 'otros-publicaciones' ? 'Otros estados de publicaciones' : s }));
+    },
+    // true si Indexación, Clasificación y H-index tienen sentido para la categoría y vista actuales.
+    get esPublicacion() { return !(Boolean(this.categoria && !PUBLICACIONES.includes(this.categoria)) || this.vista === 'facultades'); },
+    get opcionesIndexacion() {
+      if (!this.datos) return [];
+      return [...this.datos.catalogos.indexaciones.map(s => ({ valor: s, etiqueta: s })), { valor: 'sin', etiqueta: 'Sin indexación informada' }];
+    },
+    get opcionesClasificacion() {
+      if (!this.datos) return [];
+      const c = this.categoria;
+      const cuartiles = c && c !== 'articulos' ? [] : [...this.datos.catalogos.cuartiles.map(q => ({ valor: 'q:' + q, etiqueta: 'Cuartil ' + q })), { valor: 'q:sin', etiqueta: 'Sin cuartil informado' }];
+      const rankings = c && c !== 'conferencias' ? [] : [...['A', 'B', 'C'].map(r => ({ valor: 'r:' + r, etiqueta: 'Ranking ' + r })), { valor: 'r:sin', etiqueta: 'Sin ranking informado' }];
+      return [...cuartiles, ...rankings];
+    },
+
+    // ===== 3. Alcance y registros filtrados (porta obtenerAlcanceReporte) =====
+    // Grupo de H-index de un registro: 'sin', 'hasta10' o 'mayor10'.
+    grupoHIndex(registro) {
+      const valor = registro.hIndex;
+      if (!['number', 'string'].includes(typeof valor) || String(valor).trim() === '' || !Number.isFinite(Number(valor)) || Number(valor) < 0) return 'sin';
+      return Number(valor) > 10 ? 'mayor10' : 'hasta10';
+    },
+    /**
+     * Aplica los filtros actuales a una lista de registros.
+     * @param {Array} registros Registros únicos de la tarea.
+     * @param {boolean} comparar Si es true ignora investigador/facultad/línea (la comparación conserva a todos los grupos).
+     * @returns {Array} Registros que cumplen los filtros (arreglo nuevo).
+     */
+    filtrarRegistros(registros, comparar) {
+      const vista = this.vista;
+      const categoriasVista = this.categoriasDeVista(vista).map(c => c[0]);
+      return registros.filter(r => {
+        const publicacion = PUBLICACIONES.includes(r.categoria);
+        if (this.hIndex && (!publicacion || this.grupoHIndex(r) !== this.hIndex)) return false;
+        if (vista === 'investigadores' && !comparar && this.investigadorId && !r.investigadores.includes(this.investigadorId)) return false;
+        if (!categoriasVista.includes(r.categoria)) return false;
+        if (vista === 'facultades' && !comparar && this.facultad && !this.clavesGrupo(r, 'facultades').includes(this.facultad)) return false;
+        if (vista === 'lineas' && !comparar && this.linea && !this.clavesGrupo(r, 'lineas').includes(this.linea)) return false;
+        if (this.categoria && r.categoria !== this.categoria) return false;
+        if (this.rol && (r.categoria !== 'eventos' || r.rol !== this.rol)) return false;
+        const estado = this.estadoRegistro;
+        if (estado === 'otros-proyectos' && (!PROYECTOS.includes(r.categoria) || ESTADOS_PROYECTO_BASE.includes(r.estado))) return false;
+        if (estado === 'otros-publicaciones' && (!publicacion || ['Aceptado', 'Publicado'].includes(r.estado))) return false;
+        if (estado && !['otros-proyectos', 'otros-publicaciones'].includes(estado) && (SIN_ESTADO.includes(r.categoria) || r.estado !== estado)) return false;
+        if (this.indexacion && (!publicacion || (this.indexacion === 'sin' ? Boolean(r.indexacion) : r.indexacion !== this.indexacion))) return false;
+        if (this.clasificacion) {
+          const partes = this.clasificacion.split(':');
+          const campo = partes[0] === 'q' ? 'cuartil' : 'ranking';
+          if (r.categoria !== (campo === 'cuartil' ? 'articulos' : 'conferencias')) return false;
+          if (partes[1] === 'sin' ? Boolean(r[campo]) : !r[campo] || (campo === 'cuartil' ? r[campo] !== partes[1] : r[campo].charAt(0) !== partes[1])) return false;
+        }
+        return true;
+      });
+    },
+    // Todos los registros que cumplen los filtros, sin paginar (lo lee el PDF de C).
+    get registrosFiltrados() { return this.filtrarRegistros(this.registrosTarea, false); },
+    // Registros para la comparación: respetan categoría, estado, etc. pero no el investigador/grupo elegido.
+    get registrosComparables() { return this.filtrarRegistros(this.registrosTarea, true); },
+    // Qué está en el alcance: la selección actual y los investigadores que participan en los registros filtrados.
+    get alcance() {
+      const ids = new Set(this.registrosFiltrados.flatMap(r => r.investigadores));
+      const seleccionId = this.vista === 'investigadores' ? this.investigadorId : this.grupo;
+      return {
+        vista: this.vista,
+        seleccionId: seleccionId,
+        seleccionNombre: this.vista === 'investigadores' ? (this.persona ? this.persona.nombre : 'Todos los investigadores') : (this.gruposDisponibles.find(g => g.id === seleccionId) || { nombre: this.textoInicialGrupo }).nombre,
+        investigadores: this.datos ? this.datos.investigadores.filter(i => ids.has(i.id)) : []
+      };
+    },
+    // Investigador elegido en el filtro (undefined si ninguno).
+    get persona() { return this.datos && this.investigadorId ? this.datos.investigadores.find(i => i.id === this.investigadorId) : undefined; },
+    // Texto de #reportScopeDescription.
+    get descripcionAlcance() {
+      const contexto = this.alcance.seleccionNombre + (this.vista === 'facultades' ? ' · solo proyectos' : '');
+      return contexto + (this.rol ? ' · Rol: ' + this.rol : '') + ' · ' + this.registrosFiltrados.length + ' registros coinciden. Los indicadores y registros usan esta selección; las comparaciones conservan los demás grupos para contrastar.';
+    },
+
+    // ===== 4. Métricas =====
+    // Tarjetas de #reportScopeMetrics; cambian según la vista.
+    get resumenAlcance() {
+      const reg = this.registrosFiltrados;
+      const cuenta = cats => reg.filter(r => cats.includes(r.categoria)).length;
+      const participantes = new Set(reg.flatMap(r => r.investigadores)).size;
+      const publicados = reg.filter(r => PUBLICACIONES.includes(r.categoria) && r.estado === 'Publicado').length;
+      const aceptados = reg.filter(r => PUBLICACIONES.includes(r.categoria) && r.estado === 'Aceptado').length;
+      const proyectos = reg.filter(r => PROYECTOS.includes(r.categoria) && ESTADOS_PROYECTO_BASE.includes(r.estado)).length;
+      const filas = this.vista === 'facultades'
+        ? [['Proyectos del reporte', reg.length], ['Proyectos internos', cuenta(['internos'])], ['Proyectos externos', cuenta(['externos'])], ['Investigadores participantes', participantes]]
+        : this.vista === 'lineas'
+          ? [['Registros únicos del reporte', reg.length], ['Publicaciones registradas', cuenta(PUBLICACIONES)], ['Proyectos internos y externos', cuenta(PROYECTOS)], ['Investigadores participantes', participantes]]
+          : [['Registros del reporte', reg.length], ['Artículos publicados', publicados], ['Artículos aceptados', aceptados], ['Proyectos aprobados / en desarrollo / finalizados', proyectos]];
+      return filas.map((f, i) => ({ clave: this.vista + '-' + i, etiqueta: f[0], valor: f[1] }));
+    },
+    // Botones de H-index (vacío si la sección no aplica): una cantidad por grupo sobre los registros ya filtrados.
+    get metricasHIndex() {
+      if (!this.esPublicacion) return [];
+      const publicaciones = this.registrosFiltrados.filter(r => PUBLICACIONES.includes(r.categoria));
+      return this.gruposHIndex.map(g => {
+        const cantidad = publicaciones.filter(r => this.grupoHIndex(r) === g.id).length;
+        return { clave: g.id, nombre: g.nombre, cantidad: cantidad, valor: cantidad, etiqueta: g.nombre + ' · ' + cantidad, activo: this.hIndex === g.id };
+      });
+    },
+    get textoHIndex() {
+      const total = this.registrosFiltrados.filter(r => PUBLICACIONES.includes(r.categoria)).length;
+      return total + ' publicaciones únicas de revistas y conferencias con los filtros actuales. Se incluyen todos los estados registrados; no solo las publicadas. El valor 10 pertenece a «Hasta 10».';
+    },
+
+    // ===== 5. Chips de filtros activos (el PDF de C los lee de aquí, no del DOM) =====
+    // 'texto' es exactamente lo que muestra el legacy dentro del chip; 'etiqueta' y 'valor' sirven para otros usos.
+    get chipsActivos() {
+      const texto = (lista, valor) => (lista.find(o => o.valor === valor) || { etiqueta: valor }).etiqueta;
+      const chips = [];
+      const agregar = (clave, etiqueta, valor, textoChip) => chips.push({ clave: clave, etiqueta: etiqueta, valor: valor, texto: textoChip == null ? valor : textoChip });
+      if (this.investigadorId) agregar('investigadorId', 'Investigador', this.persona ? this.persona.nombre : this.investigadorId);
+      if (this.categoria) agregar('categoria', 'Categoría', texto(this.categoriasDisponibles.map(c => ({ valor: c[0], etiqueta: c[1] })), this.categoria));
+      if (this.estadoRegistro) agregar('estadoRegistro', 'Estado del registro', texto(this.estadosDisponibles, this.estadoRegistro));
+      if (this.indexacion) agregar('indexacion', 'Indexación', texto(this.opcionesIndexacion, this.indexacion));
+      if (this.clasificacion) agregar('clasificacion', 'Clasificación', texto(this.opcionesClasificacion, this.clasificacion));
+      if (this.rol) agregar('rol', 'Rol', this.rol, 'Rol: ' + this.rol);
+      if (this.vista !== 'investigadores' && this.grupo) agregar(this.vista === 'facultades' ? 'facultad' : 'linea', this.etiquetaGrupo, texto(this.opcionesGrupo, this.grupo));
+      if (this.hIndex) {
+        const g = this.gruposHIndex.find(x => x.id === this.hIndex);
+        agregar('hIndex', 'H-index', g ? g.nombre : this.hIndex);
+      }
+      return chips;
+    },
+
+    // ===== 6. Paginación de registros (8 por página) =====
+    get totalPaginasRegistros() { return Math.max(1, Math.ceil(this.registrosFiltrados.length / this.porPagina)); },
+    // Si la página quedó fuera de rango (por ejemplo tras filtrar) se usa la última, como el legacy.
+    get paginaActualRegistros() { return Math.min(this.paginaRegistros, this.totalPaginasRegistros); },
+    get paginaDeRegistros() {
+      const desde = (this.paginaActualRegistros - 1) * this.porPagina;
+      return this.registrosFiltrados.slice(desde, desde + this.porPagina);
+    },
+    get textoRangoRegistros() {
+      const total = this.registrosFiltrados.length;
+      if (!total) return '0 registros';
+      const desde = (this.paginaActualRegistros - 1) * this.porPagina;
+      return 'Mostrando ' + (desde + 1) + ' a ' + Math.min(desde + this.porPagina, total) + ' de ' + total;
+    },
+    irAPaginaRegistros(n) { this.paginaRegistros = Math.min(Math.max(1, n), this.totalPaginasRegistros); },
+
+    // ===== 6b. Perfil, eventos y registros listos para pintar (Fase 5) =====
+    // Perfil del investigador elegido (null si no aplica).
+    get perfil() {
+      const persona = this.persona;
+      if (!persona || this.vista !== 'investigadores') return null;
+      const fila = this.filasTarea.find(f => f.investigador.id === persona.id);
+      const estado = fila ? fila.entrega.estado : 'Pendiente';
+      const total = fila ? fila.registros.length : 0;
+      return {
+        nombre: persona.nombre,
+        iniciales: persona.nombre.split(' ').map(p => p[0]).slice(0, 2).join(''),
+        detalle: 'DNI ' + persona.dni + ' · RENACYT: ' + (persona.renacyt || 'Sin registro informado') + (persona.nivelRenacyt ? ' · ' + persona.nivelRenacyt : ''),
+        mensaje: estado === 'Pendiente' ? 'Sin entrega: producción no disponible en este corte.' : !total ? 'Entregó su plantilla sin registros de producción.' : (estado === 'Tardía' ? 'Entrega tardía' : 'Entrega a tiempo') + ' · ' + total + ' registros informados en total.'
+      };
+    },
+    // Tarjetas de participación por rol (solo se muestran en la vista de investigadores).
+    get eventos() {
+      if (!this.datos) return [];
+      const reg = this.registrosFiltrados;
+      return this.datos.catalogos.rolesEvento.map(rol => {
+        const lista = reg.filter(r => r.categoria === 'eventos' && r.rol === rol);
+        return { id: rol, filtro: { categoria: 'eventos', rol: rol }, texto: rol + ' · ' + lista.length + ' participaciones · ' + lista.filter(r => r.estado === 'Realizado').length + ' realizadas' };
+      });
+    },
+    // Filas de la tabla de registros (solo la página actual) con los textos ya armados.
+    get filasRegistros() {
+      if (!this.datos) return [];
+      return this.paginaDeRegistros.map(r => {
+        const publicacion = PUBLICACIONES.includes(r.categoria);
+        const categoria = this.categorias.find(c => c[0] === r.categoria);
+        return {
+          id: r.id,
+          titulo: r.titulo,
+          categoria: categoria ? categoria[1] : r.categoria,
+          responsables: r.investigadores.map(id => (this.datos.investigadores.find(i => i.id === id) || { nombre: id }).nombre),
+          estado: SIN_ESTADO.includes(r.categoria) ? 'No aplica' : r.estado,
+          publicacion: publicacion,
+          indexacion: r.indexacion || 'Sin indexación informada',
+          clasificacion: r.categoria === 'articulos' ? r.cuartil || 'Sin cuartil informado' : r.ranking || 'Sin ranking informado',
+          hIndex: 'H-index: ' + (r.hIndex == null ? 'Sin informar' : r.hIndex),
+          otro: r.facultad || (r.categoria === 'eventos' ? r.rol : (r.lineas || []).join(', ')) || '—'
+        };
+      });
+    },
+
+    // ===== 6c. Gráficos (Chart.js) =====
+    get hayGraficos() { return typeof Chart !== 'undefined'; },
+    /**
+     * Arma el modelo de un gráfico de barras: configuración Chart.js, filas de la tabla de valores y textos accesibles.
+     * Todo se construye con arreglos y objetos nuevos para que Chart.js no reciba proxies de Alpine.
+     * @param {Object} o Datos del gráfico (canvasId, titulo, labels, datasets, filas, horizontal, leyenda, alto, pie, pieEstilo, nota).
+     * @returns {Object} Modelo para la plantilla ReportesProduccionGrafico.
+     */
+    crearGrafico(o) {
+      const almacen = this;
+      const filas = o.filas;
+      const interactivo = filas.some(f => f.filtro);
+      const opciones = Object.assign({ responsive: true, maintainAspectRatio: false, animation: reducirMovimiento() ? false : { duration: 250 } }, App.barrasReporte.opciones(o.horizontal, o.leyenda));
+      Object.assign(opciones.scales.y.ticks, { maxRotation: 0, autoSkip: false });
+      if (interactivo) {
+        // Pulsar una barra aplica o quita su filtro. Se difiere con setTimeout porque el filtro redibuja (destruye) el gráfico que atiende el clic.
+        opciones.onClick = function (evento, elementos) {
+          if (!elementos.length) return;
+          const el = elementos[0];
+          const fila = filas.find(f => f.indice === el.index && f.serie === el.datasetIndex) || filas[el.index];
+          if (fila && fila.filtro) setTimeout(function () { almacen.alternarFiltro(fila.filtro); }, 0);
+        };
+        opciones.onHover = function (evento, elementos, chart) { chart.canvas.style.cursor = elementos.length ? 'pointer' : 'default'; };
+      }
+      return {
+        canvasId: o.canvasId, titulo: o.titulo, alto: o.alto, nota: o.nota || '', pie: o.pie || [], pieEstilo: o.pieEstilo || '',
+        vacio: Boolean(o.vacio), interactivo: interactivo, filas: filas,
+        activas: filas.filter(f => f.filtro && almacen.filtroActivo(f.filtro)),
+        accesible: o.titulo + ': ' + filas.map(f => f.nombre + ' ' + f.valor).join(', '),
+        config: o.vacio ? null : { type: 'bar', data: { labels: o.labels, datasets: o.datasets }, options: opciones, plugins: [App.barrasReporte.etiquetas] }
+      };
+    },
+    /**
+     * Modelo de uno de los gráficos de producción.
+     * @param {string} clave 'categorias', 'revistas', 'conferencias', 'proyectos' o 'comparacion'.
+     */
+    grafico(clave) {
+      const reg = this.registrosFiltrados;
+      const datos = this.datos;
+      const vacioBase = { filas: [], labels: [], datasets: [], horizontal: true, leyenda: false, alto: 'h-64', vacio: true };
+      if (!datos) return this.crearGrafico(Object.assign({ canvasId: 'reportEmptyChart', titulo: '' }, vacioBase));
+      if (clave === 'categorias') {
+        const valores = this.categoriasDisponibles.map(c => ({ categoria: c[0], nombre: c[1], cantidad: reg.filter(r => r.categoria === c[0]).length }));
+        return this.crearGrafico({
+          canvasId: 'reportProductionChart', titulo: 'Producción por categoría', alto: 'h-80', horizontal: true, leyenda: false,
+          labels: valores.map(v => v.nombre),
+          datasets: [{ label: 'Registros', data: valores.map(v => v.cantidad), backgroundColor: valores.map(() => '#011fa4'), borderRadius: 5, maxBarThickness: 20 }],
+          filas: valores.map(v => ({ nombre: v.nombre, valor: v.cantidad, filtro: { categoria: v.categoria } })),
+          pieEstilo: 'linea',
+          pie: [
+            { valor: reg.length, etiqueta: 'registros únicos' },
+            { valor: reg.filter(r => PUBLICACIONES.includes(r.categoria) && r.estado === 'Publicado').length, etiqueta: 'artículos publicados' },
+            { valor: reg.filter(r => PUBLICACIONES.includes(r.categoria) && r.estado === 'Aceptado').length, etiqueta: 'artículos aceptados' }
+          ]
+        });
+      }
+      if (clave === 'revistas' || clave === 'conferencias') {
+        const articulo = clave === 'revistas';
+        const tipo = articulo ? 'articulos' : 'conferencias';
+        const registros = reg.filter(r => r.categoria === tipo);
+        const campo = articulo ? 'cuartil' : 'ranking';
+        const etiquetas = articulo ? [...datos.catalogos.cuartiles] : ['A', 'B', 'C'];
+        const columnas = etiquetas.map(e => ({ nombre: e, cantidad: registros.filter(r => r[campo] && (articulo ? r[campo] === e : r[campo].charAt(0) === e)).length }));
+        columnas.push({ nombre: 'Sin informar', color: '#cbd5e1', cantidad: registros.filter(r => !r[campo]).length });
+        return this.crearGrafico({
+          canvasId: articulo ? 'reportJournalChart' : 'reportConferenceChart', titulo: articulo ? 'Cuartiles de revistas' : 'Ranking de conferencias', alto: 'h-48', horizontal: false, leyenda: false,
+          labels: columnas.map(c => c.nombre === 'Sin informar' ? ['Sin', 'informar'] : c.nombre),
+          datasets: [{ label: 'Publicaciones', data: columnas.map(c => c.cantidad), backgroundColor: columnas.map(c => c.color || '#011fa4'), borderRadius: 5, maxBarThickness: 32 }],
+          filas: columnas.map(c => ({ nombre: c.nombre, valor: c.cantidad, filtro: { categoria: tipo, clasificacion: (articulo ? 'q:' : 'r:') + (c.nombre === 'Sin informar' ? 'sin' : c.nombre) } })),
+          pieEstilo: 'grid',
+          pie: [
+            { valor: registros.filter(r => r.indexacion === 'Scopus').length, etiqueta: 'Scopus' },
+            { valor: registros.filter(r => r.indexacion === 'WoS').length, etiqueta: 'WoS' },
+            { valor: registros.length, etiqueta: 'Registradas' }
+          ]
+        });
+      }
+      if (clave === 'proyectos') {
+        const estados = ['Aprobado', 'En desarrollo', 'Finalizado', 'Otros estados'];
+        const tipos = [['internos', 'Internos', '#011fa4'], ['externos', 'Externos', '#94a3b8']];
+        const series = tipos.map(t => ({ label: t[1], backgroundColor: t[2], borderRadius: 3, maxBarThickness: 14, data: estados.map((estado, i) => reg.filter(r => r.categoria === t[0] && (i < 3 ? r.estado === estado : !estados.slice(0, 3).includes(r.estado))).length) }));
+        return this.crearGrafico({
+          canvasId: 'reportProjectChart', titulo: 'Proyectos por estado', alto: 'h-64', horizontal: true, leyenda: true,
+          labels: [...estados], datasets: series,
+          filas: tipos.flatMap((t, serie) => estados.map((estado, i) => ({ nombre: t[1] + ' · ' + estado, valor: series[serie].data[i], indice: i, serie: serie, filtro: { categoria: t[0], estadoRegistro: i === 3 ? 'otros-proyectos' : estado } }))),
+          nota: 'Otros: postulación, evaluación, suspendidos, cancelados o rechazados.'
+        });
+      }
+      if (clave === 'comparacion') {
+        const titulo = this.vista === 'investigadores' ? 'Producción por investigador' : this.vista === 'facultades' ? 'Proyectos por facultad' : 'Producción por línea de investigación';
+        if (this.vista !== 'investigadores') return this.crearGrafico(Object.assign({ canvasId: 'reportComparisonChart', titulo: titulo }, vacioBase));
+        const comparables = this.registrosComparables;
+        const elementos = this.filasTarea.map(f => {
+          const entrega = f.entrega.estado === 'Pendiente' ? 'Sin entrega' : f.entrega.estado;
+          return { id: f.investigador.id, nombre: f.investigador.nombre, entrega: entrega, cantidad: entrega === 'Sin entrega' ? null : comparables.filter(r => r.investigadores.includes(f.investigador.id)).length };
+        });
+        const nota = 'Registros de las entregas recibidas. Los proyectos compartidos aparecen en cada participante; las barras no se suman como total único. Pulsa una barra para filtrar; la comparación conserva todos los grupos para que puedas cambiar la selección.';
+        return this.crearGrafico({
+          canvasId: 'reportComparisonChart', titulo: titulo, nota: nota, vacio: !elementos.length, alto: elementos.length > 8 ? 'h-96' : 'h-64', horizontal: true, leyenda: false,
+          labels: elementos.map(e => e.nombre.length > 58 ? e.nombre.slice(0, 55) + '…' : e.nombre),
+          datasets: [{ label: 'Registros', data: elementos.map(e => e.cantidad), backgroundColor: elementos.map(e => !this.investigadorId || this.investigadorId === e.id ? '#011fa4' : '#94a3b8'), borderRadius: 4, maxBarThickness: 20 }],
+          filas: elementos.map(e => ({ nombre: e.nombre + ' · ' + e.entrega, valor: e.cantidad == null ? 'No disponible' : e.cantidad, filtro: { investigadorId: e.id } }))
+        });
+      }
+      return this.crearGrafico(Object.assign({ canvasId: 'reportEmptyChart', titulo: '' }, vacioBase));
+    },
+
+    // ===== 7. Acciones =====
+    // ¿Están activos todos los filtros indicados? (botones de gráficos y tarjetas con aria-pressed).
+    filtroActivo(filtros) { return Object.keys(filtros).every(k => this[k] === filtros[k]); },
+    /**
+     * Aplica o quita filtros. Si el filtro trae 'categoria' reinicia primero los filtros que dependen de ella
+     * (estado, indexación, clasificación, H-index y rol) y después aplica los demás, igual que el legacy.
+     * @param {Object} filtros Ej.: { categoria: 'internos', estadoRegistro: 'Aprobado' }.
+     * @param {boolean} [quitar] Si es true deja en '' los campos indicados.
+     */
+    aplicarFiltros(filtros, quitar) {
+      if (Object.prototype.hasOwnProperty.call(filtros, 'categoria')) { this.estadoRegistro = ''; this.indexacion = ''; this.clasificacion = ''; this.hIndex = ''; this.rol = ''; }
+      Object.keys(filtros).forEach(k => { this[k] = quitar ? '' : filtros[k]; });
+      this.paginaRegistros = 1;
+    },
+    // Pulsar un botón de filtro: lo quita si ya estaba activo y lo aplica si no.
+    alternarFiltro(filtros) { this.aplicarFiltros(filtros, this.filtroActivo(filtros)); },
+    quitarFiltro(clave) { const campo = {}; campo[clave] = ''; this.aplicarFiltros(campo, true); },
+    // Elegir categoría en el selector: reinicia lo que depende de ella.
+    elegirCategoria(valor) { this.aplicarFiltros({ categoria: valor }); },
+    // Reinicia los filtros de exploración (no toca facultad ni línea, igual que el cambio de pestaña legacy).
+    reiniciarExploracion() {
+      this.investigadorId = ''; this.categoria = ''; this.estadoRegistro = ''; this.indexacion = ''; this.clasificacion = ''; this.hIndex = ''; this.rol = '';
+      this.paginaRegistros = 1;
+    },
+    // Botón "Limpiar filtros": todo vuelve a su valor inicial sin cambiar de pestaña.
+    limpiarFiltros() { this.facultad = ''; this.linea = ''; this.reiniciarExploracion(); },
+    cambiarVista(v) { this.vista = v; this.reiniciarExploracion(); }
+  });
+
+  Alpine.data('produccionReportes', () => ({
+    p: Alpine.store('reportesProduccion'),
+    init() {
+      // Cualquier cambio de filtro vuelve a la página 1 de registros.
+      ['p.investigadorId', 'p.facultad', 'p.linea', 'p.categoria', 'p.estadoRegistro', 'p.indexacion', 'p.clasificacion', 'p.hIndex', 'p.rol']
+        .forEach(k => this.$watch(k, () => { this.p.paginaRegistros = 1; }));
+      // Al cambiar de clase o de tarea los filtros de producción vuelven a su valor inicial (lo que hacía resetFiltrosReporte).
+      this.$watch(() => Alpine.store('reportes').claseId + '|' + Alpine.store('reportes').tareaId, () => this.p.limpiarFiltros());
+      // Los íconos Lucide se vuelven a dibujar cuando cambia lo que se muestra.
+      this.$watch(() => [this.p.vista, this.p.paginaActualRegistros, this.p.registrosFiltrados.length, this.p.chipsActivos.length].join('|'), () => this.$nextTick(App.iconos));
+
+    },
+    // Flechas, Inicio y Fin mueven entre pestañas (mismo comportamiento que el legacy).
+    teclaPestana(e, indice) {
+      const total = this.p.pestanas.length;
+      const destino = e.key === 'ArrowRight' ? (indice + 1) % total : e.key === 'ArrowLeft' ? (indice + total - 1) % total : e.key === 'Home' ? 0 : e.key === 'End' ? total - 1 : null;
+      if (destino == null) return;
+      e.preventDefault();
+      const botones = e.currentTarget.parentElement.querySelectorAll('[role="tab"]');
+      this.p.cambiarVista(this.p.pestanas[destino].clave);
+      botones[destino].focus();
+    }
+  }));
+});
+</script>
