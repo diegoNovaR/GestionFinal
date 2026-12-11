@@ -57,16 +57,16 @@
           </div>
         </div>
       </div>
-      <div class="border-t border-slate-100 pt-3">
+      <div x-show="form.tema" class="border-t border-slate-100 pt-3">
         <div class="px-3.5 pb-3 pt-0">
           <span class="block text-xs font-medium uppercase tracking-wide text-slate-500">Tema</span>
-          <strong id="confirmTopic" x-text="form.tema?.nombre || 'Sin tema'" class="mt-1 block text-sm text-slate-900"></strong>
+          <strong id="confirmTopic" x-text="form.tema?.nombre" class="mt-1 block text-sm text-slate-900"></strong>
         </div>
       </div>
-      <div class="border-t border-slate-100 pt-3">
+      <div x-show="form.datos.descripcion.trim()" class="border-t border-slate-100 pt-3">
         <div class="px-3.5 pb-3 pt-0">
           <span class="block text-xs font-medium uppercase tracking-wide text-slate-500">Descripción</span>
-          <p id="confirmDescription" x-text="form.datos.descripcion.trim() || 'Sin descripción'" class="mt-1 max-h-20 overflow-y-auto whitespace-pre-wrap break-words text-sm leading-relaxed text-slate-700"></p>
+          <p id="confirmDescription" x-text="form.datos.descripcion.trim()" class="mt-1 max-h-20 overflow-y-auto whitespace-pre-wrap break-words text-sm leading-relaxed text-slate-700"></p>
         </div>
       </div>
       <div class="border-t border-slate-100 pt-3">
@@ -75,10 +75,10 @@
           <strong id="confirmDate" x-text="form.fechaVisible" class="mt-1 block text-sm text-slate-900"></strong>
         </div>
       </div>
-      <div class="border-t border-slate-100 pt-3">
+      <div x-show="form.datos.hora" class="border-t border-slate-100 pt-3">
         <div class="px-3.5 pb-3 pt-0">
           <span class="block text-xs font-medium uppercase tracking-wide text-slate-500">Hora de vencimiento</span>
-          <strong id="confirmTime" x-text="form.datos.hora || '23:59'" class="mt-1 block text-sm text-slate-900"></strong>
+          <strong id="confirmTime" x-text="form.datos.hora" class="mt-1 block text-sm text-slate-900"></strong>
         </div>
       </div>
     </div>

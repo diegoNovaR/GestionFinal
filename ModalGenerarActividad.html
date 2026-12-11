@@ -23,6 +23,17 @@
       <h2 id="generateTitle" class="font-semibold text-lg tracking-tight text-slate-900">
         Generar actividad de seguimiento
       </h2>
+      <!-- Generar Actividad | Botón de Cierre (#closeGenerate): Criterio Navegación (Paso 5 y FA-006) - Botón con ícono "X" que descarta los datos y cierra el formulario mediante @click="form.cerrar()", deshabilitado mientras se genera la actividad. -->
+      <button
+        id="closeGenerate"
+        @click="form.cerrar()"
+        :disabled="form.generando"
+        type="button"
+        aria-label="Cerrar"
+        class="inline-flex h-9 w-9 shrink-0 items-center justify-center rounded-lg text-slate-500 hover:bg-slate-100 hover:text-slate-800 disabled:cursor-not-allowed disabled:opacity-50"
+      >
+        <i data-lucide="x" class="h-5 w-5" aria-hidden="true"></i>
+      </button>
     </div>
     <p class="-mt-2 text-sm text-slate-600">Complete la información necesaria para generar una actividad de seguimiento.</p>
 

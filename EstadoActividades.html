@@ -56,12 +56,44 @@ App.crearEstadoActividades = function () {
         this.cargado = true;
         this.pagina = 1;
         App.estado.cargas.actividades = 'cargada';
+        // FA-002: la carpeta de plantillas no se pudo verificar o leer.
+        if (!datos.configuracionDrive || datos.configuracionDrive.estado !== 'verificada') this.mostrarErrorCarga('plantillas');
       } catch (error) {
         this.error = error.message || 'No se pudieron cargar las actividades.';
         App.estado.cargas.actividades = 'error';
+        var origen = await this.identificarErrorCarga();
+        if (origen) this.mostrarErrorCarga(origen);
       } finally {
         this.cargando = false;
       }
+    },
+    /** Modal de error de carga visible: '' (ninguno), 'clases' (FA-001) o 'plantillas' (FA-002). */
+    errorModal: '',
+    /**
+     * Muestra el modal de error de carga del CU-001.
+     * @param {string} origen 'clases' (FA-001) o 'plantillas' (FA-002).
+     */
+    mostrarErrorCarga(origen) {
+      if (!this.errorModal) this.errorModal = origen;
+    },
+    /** Cierra el modal de error y deja visible la interfaz principal del módulo. */
+    cerrarErrorCarga() { this.errorModal = ''; },
+    /**
+     * Ante un fallo de la carga del módulo, consulta por separado Classroom y Drive
+     * para saber qué paso del flujo básico falló (paso 1: clases, paso 2: plantillas).
+     * @returns {Promise<string>} 'clases', 'plantillas' o '' si ambos responden.
+     */
+    async identificarErrorCarga() {
+      var resultados = await Promise.allSettled([
+        new Promise((resolver, rechazar) => {
+          google.script.run.withSuccessHandler(resolver).withFailureHandler(rechazar).obtenerClases();
+        }),
+        App.servidor('obtenerConfiguracionDrive')
+      ]);
+      if (resultados[0].status === 'rejected' || !Array.isArray(resultados[0].value)) return 'clases';
+      var drive = resultados[1].value;
+      if (resultados[1].status === 'rejected' || !drive || drive.estado !== 'verificada') return 'plantillas';
+      return '';
     }
   };
 };

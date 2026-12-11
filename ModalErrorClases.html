@@ -1,0 +1,33 @@
+<!-- Actividades | Modal de Error (#loadClassesErrorModal): Criterio Navegación (FA-001) - Modal mostrado con x-show="$store.actividades.errorModal === 'clases'" cuando no se pudieron obtener las clases de Google Classroom; el botón Aceptar lo cierra y deja visible la interfaz principal del módulo. -->
+<div
+  id="loadClassesErrorModal"
+  x-data
+  x-cloak
+  x-show="$store.actividades.errorModal === 'clases'"
+  x-trap.inert.noscroll="$store.actividades.errorModal === 'clases'"
+  @keydown.escape.window="if ($store.actividades.errorModal === 'clases') $store.actividades.cerrarErrorCarga()"
+  class="fixed inset-0 z-[90] flex items-center justify-center p-4"
+>
+  <div class="fixed inset-0 bg-black/40 backdrop-blur-sm"></div>
+  <section
+    class="relative z-10 w-full max-w-sm rounded-2xl bg-white p-6 text-center shadow-2xl"
+    role="alertdialog"
+    aria-modal="true"
+    aria-labelledby="loadClassesErrorTitle"
+    aria-describedby="loadClassesErrorMessage"
+  >
+    <h3 id="loadClassesErrorTitle" class="font-bold text-xl text-slate-900">Error al obtener las clases</h3>
+    <p id="loadClassesErrorMessage" class="mt-2 text-sm leading-relaxed text-slate-600">
+      No se pudieron obtener las clases de Google Classroom. Intente nuevamente.
+    </p>
+    <!-- Actividades | Botón Aceptar (#acceptLoadClassesError): Criterio Navegación (FA-001 paso 3) - Cierra el modal mediante @click="$store.actividades.cerrarErrorCarga()". -->
+    <button
+      id="acceptLoadClassesError"
+      @click="$store.actividades.cerrarErrorCarga()"
+      type="button"
+      class="mt-6 inline-flex h-11 w-full items-center justify-center rounded-xl bg-primary px-5 font-semibold text-[15px] text-white shadow-sm hover:bg-primary-700"
+    >
+      Aceptar
+    </button>
+  </section>
+</div>

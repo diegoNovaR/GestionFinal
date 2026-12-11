@@ -5,11 +5,6 @@
     <span class="h-4 w-4 animate-spin rounded-full border-2 border-primary/30 border-t-primary" aria-hidden="true"></span>
     Cargando clases y plantillas…
   </div>
-  <!-- Formulario | Banner de Error y Botón de Reintento: Criterio Reactividad (Recuperación) - Mensaje de error visible mediante x-show="form.errorCarga" con botón que reintenta la llamada al servidor mediante @click="form.cargarOpciones()". -->
-  <div x-show="form.errorCarga" :hidden="!form.errorCarga" role="alert" class="rounded-lg bg-red-50 p-3 text-sm text-red-800">
-    <p x-text="form.errorCarga"></p>
-    <button type="button" @click="form.cargarOpciones()" :disabled="form.cargando" class="min-h-10 font-semibold underline">Reintentar</button>
-  </div>
   <fieldset :disabled="form.cargando || form.generando" class="grid min-w-0 grid-cols-1 gap-x-6 gap-y-3.5 md:grid-cols-2">
     <div class="space-y-3.5">
       <!-- Formulario | Selector Personalizado de Clase (#activityClass): Criterio Reactividad (Poblamiento y Cascada) - Selector interactivo poblado con las clases devueltas por el servidor, enlazado bidireccionalmente con x-model="form.datos.idClase", que al seleccionarse dispara la carga reactiva de temas form.cargarTemas(). -->
@@ -89,13 +84,15 @@
       <div>
         <label for="activityTopicTrigger" class="mb-1.5 block font-medium text-sm text-slate-800">Tema</label>
         <div
-          x-data="selectorPersonalizado({ id: 'activityTopic', etiqueta: 'Tema', textoInicial: () => form.cargandoTemas ? 'Cargando temas…' : 'Sin tema asignado', opcional: true, descripcion: 'topicStatus', opciones: () => form.temas.map(t => ({ valor: String(t.id), etiqueta: t.nombre })), deshabilitado: () => !form.datos.idClase || form.cargandoTemas || form.cargando || form.generando })"
+          x-data="selectorPersonalizado({ id: 'activityTopic', etiqueta: 'Tema', textoInicial: () => form.cargandoTemas ? 'Cargando temas…' : 'Sin tema asignado', opcional: true, descripcion: 'topicError', opciones: () => form.temas.map(t => ({ valor: String(t.id), etiqueta: t.nombre })), deshabilitado: () => !form.datos.idClase || form.cargandoTemas || form.cargando || form.generando, error: () => form.errorCampo('tema') })"
           x-modelable="seleccion"
           x-model="form.datos.idTema"
+          @seleccion="form.datos.idTema = $event.detail; form.tocados.tema = true"
           :aria-busy="form.cargandoTemas"
         >
           <?!= include('SelectorPersonalizado'); ?>
         </div>
+        <p id="topicError" x-show="form.errorCampo('tema')" x-text="form.errorCampo('tema')" class="app-field-error"></p>
       </div>
     </div>
 
@@ -238,6 +235,7 @@
           id="activityDescription"
           x-model="form.datos.descripcion"
           @input="form.tocados.descripcion = true"
+          :class="{ 'has-error': form.errorCampo('descripcion') }"
           :aria-invalid="Boolean(form.errorCampo('descripcion'))"
           aria-describedby="descriptionError"
           rows="5"

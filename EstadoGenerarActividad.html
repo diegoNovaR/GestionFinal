@@ -34,6 +34,7 @@ App.crearEstadoFormulario = function () {
       if (!this.plantilla) errores.plantilla = 'Debe seleccionar una plantilla de seguimiento';
       else if (!this.plantilla.estructuraValida) errores.plantilla = 'La plantilla seleccionada tiene una estructura inválida';
       if (d.descripcion.length > 2000) errores.descripcion = 'La descripción no puede superar 2000 caracteres';
+      if (d.idTema && !this.cargandoTemas && !this.tema) errores.tema = 'El tema seleccionado no pertenece a la clase seleccionada';
       return errores;
     },
     get puedeConfirmar() {
@@ -99,20 +100,33 @@ App.crearEstadoFormulario = function () {
       if (this.cargando) return;
       this.cargando = true; this.errorCarga = '';
       try {
-        var [drive, clases] = await Promise.all([
-          App.estado.cargas.drive === 'cargada' && this.carpetaValida ? Promise.resolve(App.estado.drive) : App.servidor('obtenerConfiguracionDrive'),
+        var [rClases, rDrive] = await Promise.allSettled([
           App.estado.cargas.classroom === 'cargada' ? Promise.resolve(this.clases) : new Promise((resolver, rechazar) => {
             google.script.run.withSuccessHandler(resolver).withFailureHandler(rechazar).obtenerClases();
-          })
+          }),
+          App.estado.cargas.drive === 'cargada' && this.carpetaValida ? Promise.resolve(App.estado.drive) : App.servidor('obtenerConfiguracionDrive')
         ]);
-        if (!drive || drive.estado !== 'verificada' || !drive.carpetaDrive) throw new Error(drive && drive.mensaje || 'No se pudo acceder a la carpeta de plantillas.');
-        if (!Array.isArray(clases)) throw new Error('Respuesta de clases no válida.');
+        var clases = rClases.value, drive = rDrive.value;
+        // FA-001 (paso 1): no se pudieron obtener las clases de Google Classroom.
+        if (rClases.status === 'rejected' || !Array.isArray(clases)) return this.fallarCarga('clases', rClases.reason);
+        // FA-002 (paso 2): no se pudieron obtener las plantillas de Google Drive.
+        if (rDrive.status === 'rejected' || !drive || drive.estado !== 'verificada' || !drive.carpetaDrive) return this.fallarCarga('plantillas', rDrive.reason || drive);
         App.estado.drive = drive;
         App.estado.classroom.clases = clases;
         App.estado.cargas.drive = 'cargada'; App.estado.cargas.classroom = 'cargada';
-      } catch (error) {
-        this.errorCarga = error.message || 'No se pudieron cargar las clases y plantillas.';
       } finally { this.cargando = false; }
+    },
+    /**
+     * Cierra el formulario y muestra el modal de error de carga (FA-001 o FA-002);
+     * al aceptarlo queda visible la interfaz principal del módulo.
+     * @param {string} origen 'clases' o 'plantillas'.
+     * @param {*} detalle Error o respuesta recibida, solo para la consola.
+     */
+    fallarCarga(origen, detalle) {
+      console.error('CU-001: error al obtener ' + origen, detalle);
+      this.cargando = false;
+      this.cerrar();
+      Alpine.store('actividades').mostrarErrorCarga(origen);
     },
     /**
      * Consulta asíncronamente los temas de la clase seleccionada en Classroom.
@@ -183,7 +197,9 @@ App.crearEstadoFormulario = function () {
         Alpine.store('actividades').pagina = 1;
         this.abierto = false; this.modal = 'exito';
       } catch (error) {
-        this.error = error.message || 'No se pudo generar la actividad.';
+        // FA-008: el CU fija el mensaje; el detalle técnico queda en la consola.
+        console.error('CU-001: error al crear la actividad en Google Classroom', error);
+        this.error = 'No se pudo generar la actividad de seguimiento en Google Classroom. Intente nuevamente.';
         this.modal = 'error';
       } finally { this.generando = false; }
     },
