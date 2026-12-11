@@ -1,0 +1,33 @@
+<!-- Actividades | Modal de Error (#loadTemplatesErrorModal): Criterio Navegación (FA-002) - Modal mostrado con x-show="$store.actividades.errorModal === 'plantillas'" cuando no se pudieron obtener las plantillas de seguimiento desde Google Drive; el botón Aceptar lo cierra y deja visible la interfaz principal del módulo. -->
+<div
+  id="loadTemplatesErrorModal"
+  x-data
+  x-cloak
+  x-show="$store.actividades.errorModal === 'plantillas'"
+  x-trap.inert.noscroll="$store.actividades.errorModal === 'plantillas'"
+  @keydown.escape.window="if ($store.actividades.errorModal === 'plantillas') $store.actividades.cerrarErrorCarga()"
+  class="fixed inset-0 z-[90] flex items-center justify-center p-4"
+>
+  <div class="fixed inset-0 bg-black/40 backdrop-blur-sm"></div>
+  <section
+    class="relative z-10 w-full max-w-sm rounded-2xl bg-white p-6 text-center shadow-2xl"
+    role="alertdialog"
+    aria-modal="true"
+    aria-labelledby="loadTemplatesErrorTitle"
+    aria-describedby="loadTemplatesErrorMessage"
+  >
+    <h3 id="loadTemplatesErrorTitle" class="font-bold text-xl text-slate-900">Error al obtener las plantillas de seguimiento</h3>
+    <p id="loadTemplatesErrorMessage" class="mt-2 text-sm leading-relaxed text-slate-600">
+      No se pudieron obtener las plantillas de seguimiento desde Google Drive. Intente nuevamente.
+    </p>
+    <!-- Actividades | Botón Aceptar (#acceptLoadTemplatesError): Criterio Navegación (FA-002 paso 3) - Cierra el modal mediante @click="$store.actividades.cerrarErrorCarga()". -->
+    <button
+      id="acceptLoadTemplatesError"
+      @click="$store.actividades.cerrarErrorCarga()"
+      type="button"
+      class="mt-6 inline-flex h-11 w-full items-center justify-center rounded-xl bg-primary px-5 font-semibold text-[15px] text-white shadow-sm hover:bg-primary-700"
+    >
+      Aceptar
+    </button>
+  </section>
+</div>

@@ -1,0 +1,221 @@
+<!-- Generar Actividad | Store (formulario): Criterio Reactividad - Estado del CU-001: formulario, validación, confirmación, publicación, éxito y error. -->
+<script>
+var App = window.App || (window.App = {});
+/**
+ * Crea el store reactivo del formulario: validación, estados de carga y publicación.
+ * @returns {Object} Store reactivo del formulario de actividad.
+ */
+App.crearEstadoFormulario = function () {
+  return {
+    abierto: false, modal: '', cargando: false, cargandoTemas: false, generando: false,
+    errorCarga: '', errorTemas: '', error: '', resultado: null, temas: [], solicitudTemas: 0,
+    tocados: {}, enviado: false, hojaError: 0, validandoPlantilla: false, solicitudPlantilla: 0,
+    datos: { idClase: '', titulo: '', descripcion: '', fecha: '', hora: '', idTema: '', idPlantilla: '' },
+    get clases() { return App.estado.classroom.clases; },
+    get plantillas() { return App.estado.drive.plantillas || []; },
+    get plantilla() { return this.plantillas.find(p => p.id === this.datos.idPlantilla); },
+    get clase() { return this.clases.find(c => String(c.id) === this.datos.idClase); },
+    get tema() { return this.temas.find(t => String(t.id) === this.datos.idTema); },
+    get carpeta() { return App.estado.drive.carpetaDrive; },
+    get carpetaValida() { return App.estado.drive.estado === 'verificada' && Boolean(this.carpeta); },
+    get hoy() { return new Intl.DateTimeFormat('sv-SE', { timeZone: 'America/Lima' }).format(new Date()); },
+    get errores() {
+      var d = this.datos, errores = {};
+      if (!this.clase) errores.clase = 'Debe seleccionar una clase de Google Classroom';
+      if (!d.titulo.trim()) errores.titulo = 'El título debe contener al menos 1 carácter';
+      else if (d.titulo.trim().length > 3000) errores.titulo = 'El título no puede superar 3000 caracteres.';
+      if (!/^\d{4}-\d{2}-\d{2}$/.test(d.fecha)) errores.fecha = 'Debe seleccionar una fecha de vencimiento';
+      else {
+        var fecha = new Date(d.fecha + 'T' + (d.hora || '23:59') + ':00-05:00');
+        if (isNaN(fecha.getTime()) || d.fecha < this.hoy) errores.fecha = 'La fecha de vencimiento no puede ser anterior al día de hoy';
+        else if (fecha.getTime() <= Date.now()) errores.hora = 'La hora de vencimiento debe ser posterior a la hora actual';
+      }
+      if (d.hora && !/^([01]\d|2[0-3]):[0-5]\d$/.test(d.hora)) errores.hora = 'Debe seleccionar una hora válida.';
+      if (!this.plantilla) errores.plantilla = 'Debe seleccionar una plantilla de seguimiento';
+      else if (!this.plantilla.estructuraValida) errores.plantilla = 'La plantilla seleccionada tiene una estructura inválida';
+      if (d.descripcion.length > 2000) errores.descripcion = 'La descripción no puede superar 2000 caracteres';
+      if (d.idTema && !this.cargandoTemas && !this.tema) errores.tema = 'El tema seleccionado no pertenece a la clase seleccionada';
+      return errores;
+    },
+    get puedeConfirmar() {
+      return !this.cargando && !this.cargandoTemas && !this.validandoPlantilla && !this.generando && !this.errorCarga && this.carpetaValida && !Object.keys(this.errores).length;
+    },
+    get hojasInvalidas() {
+      var p = this.plantilla;
+      if (!p || p.estructuraValida) return [];
+      var conErrores = (p.hojasValidacion || []).filter(h => h && h.errores && h.errores.length);
+      return conErrores.length ? conErrores :
+        [{ nombre: 'Estructura', errores: p.erroresEstructura || [p.mensajeErrorEstructura || 'Plantilla no compatible.'] }];
+    },
+    get detalleHoja() { return this.hojasInvalidas[this.hojaError] || { nombre: '', errores: [] }; },
+    get paginasErrores() {
+      var paginas = [], anterior = -1;
+      for (var i = 0; i < this.hojasInvalidas.length; i++) {
+        if (i !== 0 && i !== this.hojasInvalidas.length - 1 && Math.abs(i - this.hojaError) > 1) continue;
+        if (anterior >= 0 && i - anterior > 1) paginas.push({ clave: 'puntos-' + i, puntos: true });
+        paginas.push({ clave: 'hoja-' + i, puntos: false, indice: i, numero: i + 1 });
+        anterior = i;
+      }
+      return paginas;
+    },
+    get fechaVisible() {
+      if (!this.datos.fecha) return '';
+      var partes = this.datos.fecha.split('-');
+      var mes = new Intl.DateTimeFormat('es-PE', { timeZone: 'America/Lima', month: 'long' }).format(new Date(this.datos.fecha + 'T12:00:00-05:00'));
+      return Number(partes[2]) + ' de ' + mes + ' del ' + partes[0];
+    },
+    errorCampo(campo) {
+      if (campo === 'plantilla' && this.validandoPlantilla) return '';
+      return (this.enviado || this.tocados[campo]) ? (this.errores[campo] || '') : '';
+    },
+    cambiarFecha(valor) {
+      this.datos.fecha = valor; this.tocados.fecha = true;
+      if (valor && !this.datos.hora) this.datos.hora = '23:59';
+    },
+    async comprobarPlantilla() {
+      var solicitud = ++this.solicitudPlantilla;
+      this.hojaError = 0;
+      this.validandoPlantilla = Boolean(this.plantilla);
+      if (!this.validandoPlantilla) return;
+      await new Promise(resolve => setTimeout(resolve, 600));
+      if (solicitud === this.solicitudPlantilla) this.validandoPlantilla = false;
+    },
+    /**
+     * Abre el modal, limpia los campos y consulta opciones en el servidor.
+     */
+    async abrir() {
+      if (this.generando || this.cargando) return;
+      window.dispatchEvent(new CustomEvent('cerrar-selectores'));
+      this.datos = { idClase: '', titulo: '', descripcion: '', fecha: '', hora: '', idTema: '', idPlantilla: '' };
+      this.solicitudPlantilla++; this.validandoPlantilla = false;
+      this.tocados = {}; this.enviado = false; this.temas = []; this.errorTemas = '';
+      this.solicitudTemas++; this.cargandoTemas = false;
+      this.abierto = true; this.modal = 'formulario';
+      await this.cargarOpciones();
+    },
+    /**
+     * Consulta simultáneamente Drive y Classroom para poblar los selectores.
+     */
+    async cargarOpciones() {
+      if (this.cargando) return;
+      this.cargando = true; this.errorCarga = '';
+      try {
+        var [rClases, rDrive] = await Promise.allSettled([
+          App.estado.cargas.classroom === 'cargada' ? Promise.resolve(this.clases) : new Promise((resolver, rechazar) => {
+            google.script.run.withSuccessHandler(resolver).withFailureHandler(rechazar).obtenerClases();
+          }),
+          App.estado.cargas.drive === 'cargada' && this.carpetaValida ? Promise.resolve(App.estado.drive) : App.servidor('obtenerConfiguracionDrive')
+        ]);
+        var clases = rClases.value, drive = rDrive.value;
+        // FA-001 (paso 1): no se pudieron obtener las clases de Google Classroom.
+        if (rClases.status === 'rejected' || !Array.isArray(clases)) return this.fallarCarga('clases', rClases.reason);
+        // FA-002 (paso 2): no se pudieron obtener las plantillas de Google Drive.
+        if (rDrive.status === 'rejected' || !drive || drive.estado !== 'verificada' || !drive.carpetaDrive) return this.fallarCarga('plantillas', rDrive.reason || drive);
+        App.estado.drive = drive;
+        App.estado.classroom.clases = clases;
+        App.estado.cargas.drive = 'cargada'; App.estado.cargas.classroom = 'cargada';
+      } finally { this.cargando = false; }
+    },
+    /**
+     * Cierra el formulario y muestra el modal de error de carga (FA-001 o FA-002);
+     * al aceptarlo queda visible la interfaz principal del módulo.
+     * @param {string} origen 'clases' o 'plantillas'.
+     * @param {*} detalle Error o respuesta recibida, solo para la consola.
+     */
+    fallarCarga(origen, detalle) {
+      console.error('CU-001: error al obtener ' + origen, detalle);
+      this.cargando = false;
+      this.cerrar();
+      Alpine.store('actividades').mostrarErrorCarga(origen);
+    },
+    /**
+     * Consulta asíncronamente los temas de la clase seleccionada en Classroom.
+     */
+    async cargarTemas() {
+      var solicitud = ++this.solicitudTemas;
+      var idClase = this.datos.idClase;
+      this.datos.idTema = ''; this.temas = []; this.errorTemas = ''; this.cargandoTemas = false;
+      if (!idClase) return;
+      this.cargandoTemas = true;
+      try {
+        var temas = App.estado.temasPorClase[idClase];
+        if (!temas) {
+          temas = await new Promise((resolver, rechazar) => {
+            google.script.run.withSuccessHandler(resolver).withFailureHandler(rechazar).obtenerTemas(idClase);
+          });
+          if (!Array.isArray(temas)) throw new Error('Respuesta de temas no válida.');
+          App.estado.temasPorClase[idClase] = temas;
+        }
+        if (solicitud === this.solicitudTemas) this.temas = temas;
+      } catch (error) {
+        if (solicitud === this.solicitudTemas) this.errorTemas = 'No se pudieron cargar los temas. Puede reintentar o continuar sin tema.';
+      } finally {
+        if (solicitud === this.solicitudTemas) this.cargandoTemas = false;
+      }
+    },
+    /**
+     * Valida el formulario y transiciona al modal de confirmación.
+     */
+    confirmar() {
+      this.enviado = true;
+      if (this.puedeConfirmar) {
+        window.dispatchEvent(new CustomEvent('cerrar-selectores'));
+        this.modal = 'confirmacion';
+      }
+    },
+    cerrar() {
+      if (this.generando) return;
+      this.solicitudPlantilla++; this.validandoPlantilla = false;
+      window.dispatchEvent(new CustomEvent('cerrar-selectores'));
+      this.solicitudTemas++; this.cargandoTemas = false;
+      this.modal = ''; this.abierto = false;
+    },
+    volver() { if (!this.generando) this.modal = 'formulario'; },
+    /**
+     * Publica la actividad en Google Classroom con la plantilla seleccionada.
+     */
+    async publicar() {
+      if (this.generando || this.modal !== 'confirmacion') return;
+      if (!this.puedeConfirmar) { this.modal = 'formulario'; this.enviado = true; return; }
+      this.generando = true; this.error = '';
+      var p = this.plantilla, c = this.clase, t = this.tema;
+      var entrada = Object.assign({}, this.datos, {
+        titulo: this.datos.titulo.trim(), descripcion: this.datos.descripcion.trim(),
+        hora: this.datos.hora || '23:59',
+        nombreClase: c.nombreBase || c.nombre, nombreTema: t ? t.nombre : '',
+        nombrePlantilla: p.nombre, enlacePlantilla: p.enlaceWeb
+      });
+      try {
+        var resultado = await App.servidor('crearActividadSeguimiento', entrada);
+        if (!resultado || !resultado.id) throw new Error('La respuesta de publicación no contiene el identificador de la actividad. Verifique Classroom antes de reintentar.');
+        this.resultado = resultado;
+        if (resultado.actividad) {
+          var actividad = resultado.actividad;
+          App.estado.actividades = [actividad].concat(App.estado.actividades.filter(a => a.idClase !== actividad.idClase || a.idTarea !== actividad.idTarea));
+        }
+        if (p.frecuenciaUso != null) p.frecuenciaUso = Number(p.frecuenciaUso) + 1;
+        Alpine.store('actividades').pagina = 1;
+        this.abierto = false; this.modal = 'exito';
+      } catch (error) {
+        // FA-008: el CU fija el mensaje; el detalle técnico queda en la consola.
+        console.error('CU-001: error al crear la actividad en Google Classroom', error);
+        this.error = 'No se pudo generar la actividad de seguimiento en Google Classroom. Intente nuevamente.';
+        this.modal = 'error';
+      } finally { this.generando = false; }
+    },
+    /**
+     * Cierra el modal y refresca el listado de actividades desde el servidor.
+     */
+    finalizar() {
+      this.cerrar();
+      Alpine.store('actividades').cargar(true);
+    }
+  };
+};
+document.addEventListener('alpine:init', function () {
+  Alpine.store('formulario', App.crearEstadoFormulario());
+  Alpine.data('generacionActividad', function () {
+    return { form: Alpine.store('formulario'), url: App.urlExterna };
+  });
+});
+</script>

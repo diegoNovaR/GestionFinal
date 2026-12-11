@@ -1,0 +1,112 @@
+<!-- Confirmación | Diálogo Modal (#confirmActivityModal): Criterio Navegación (Transición Modal) - Contenedor del diálogo modal de confirmación visible reactivamente con x-show="form.modal === 'confirmacion'", trampa de foco x-trap y retroceso al formulario con tecla Escape. -->
+<div
+  id="confirmActivityModal"
+  x-data="generacionActividad"
+  x-cloak
+  x-show="form.modal === 'confirmacion'"
+  x-trap.inert.noscroll="form.modal === 'confirmacion'"
+  @keydown.escape.window="if (form.modal === 'confirmacion') form.volver()"
+  class="fixed inset-0 z-[70] flex items-center justify-center p-4"
+>
+  <div class="fixed inset-0 bg-black/40 backdrop-blur-sm"></div>
+  <section
+    class="relative z-10 w-full max-w-lg rounded-2xl bg-white p-5 shadow-2xl sm:p-6"
+    role="dialog"
+    aria-modal="true"
+    aria-labelledby="confirmActivityTitle"
+  >
+    <div class="mb-5 flex items-start justify-between gap-4">
+      <h2 id="confirmActivityTitle" class="font-semibold text-lg tracking-tight text-slate-900">
+        Confirmar actividad de seguimiento
+      </h2>
+    </div>
+    <p class="-mt-2 text-sm text-slate-600">
+      Revisa la información antes de generar la actividad de seguimiento.
+    </p>
+
+    <!-- Confirmación | Resumen de Datos Poblados: Criterio Reactividad (Poblamiento) - Renderiza datos reactivos del formulario previo al envío a Classroom: clase (#confirmClass con x-text), título (#confirmTitle con x-text), plantilla (#confirmTemplate y enlace #confirmTemplateLink con :href), tema (#confirmTopic con x-text), descripción (#confirmDescription con x-text), fecha (#confirmDate con x-text) y hora (#confirmTime con x-text). -->
+    <div class="mt-4 space-y-0 text-sm">
+      <div>
+        <div class="px-3.5 py-3">
+          <span class="block text-xs font-medium uppercase tracking-wide text-slate-500">Clase</span>
+          <strong id="confirmClass" x-text="form.clase?.nombre" class="mt-1 block text-sm text-slate-900"></strong>
+        </div>
+      </div>
+      <div class="border-t border-slate-100 pt-3">
+        <div class="px-3.5 pb-3 pt-0">
+          <span class="block text-xs font-medium uppercase tracking-wide text-slate-500">Título</span>
+          <strong id="confirmTitle" x-text="form.datos.titulo.trim()" class="mt-1 block text-sm text-slate-900"></strong>
+        </div>
+      </div>
+      <div class="border-t border-slate-100 pt-3">
+        <div class="px-3.5 pb-3 pt-0">
+          <span class="block text-xs font-medium uppercase tracking-wide text-slate-500">Plantilla de seguimiento</span>
+          <div class="mt-1 flex flex-wrap items-center gap-2">
+            <strong id="confirmTemplate" x-text="form.plantilla?.nombre" class="min-w-0 break-words text-sm text-slate-900"></strong>
+            <a
+              id="confirmTemplateLink"
+              :href="url(form.plantilla?.enlaceWeb)"
+              href="#"
+              target="_blank"
+              rel="noopener noreferrer"
+              class="inline-flex shrink-0 items-center gap-1 font-semibold text-xs text-primary hover:underline"
+            >
+              <i data-lucide="external-link" class="h-3.5 w-3.5"></i>
+              Abrir plantilla
+            </a>
+          </div>
+        </div>
+      </div>
+      <div x-show="form.tema" class="border-t border-slate-100 pt-3">
+        <div class="px-3.5 pb-3 pt-0">
+          <span class="block text-xs font-medium uppercase tracking-wide text-slate-500">Tema</span>
+          <strong id="confirmTopic" x-text="form.tema?.nombre" class="mt-1 block text-sm text-slate-900"></strong>
+        </div>
+      </div>
+      <div x-show="form.datos.descripcion.trim()" class="border-t border-slate-100 pt-3">
+        <div class="px-3.5 pb-3 pt-0">
+          <span class="block text-xs font-medium uppercase tracking-wide text-slate-500">Descripción</span>
+          <p id="confirmDescription" x-text="form.datos.descripcion.trim()" class="mt-1 max-h-20 overflow-y-auto whitespace-pre-wrap break-words text-sm leading-relaxed text-slate-700"></p>
+        </div>
+      </div>
+      <div class="border-t border-slate-100 pt-3">
+        <div class="px-3.5 pb-3 pt-0">
+          <span class="block text-xs font-medium uppercase tracking-wide text-slate-500">Fecha de vencimiento</span>
+          <strong id="confirmDate" x-text="form.fechaVisible" class="mt-1 block text-sm text-slate-900"></strong>
+        </div>
+      </div>
+      <div x-show="form.datos.hora" class="border-t border-slate-100 pt-3">
+        <div class="px-3.5 pb-3 pt-0">
+          <span class="block text-xs font-medium uppercase tracking-wide text-slate-500">Hora de vencimiento</span>
+          <strong id="confirmTime" x-text="form.datos.hora" class="mt-1 block text-sm text-slate-900"></strong>
+        </div>
+      </div>
+    </div>
+
+    <div class="mt-4 flex items-center justify-end gap-3 pt-3">
+      <!-- Confirmación | Botón de Cancelación (#cancelConfirm): Criterio Navegación - Botón interactivo que regresa al formulario de edición mediante @click="form.volver()" deshabilitado durante la llamada al servidor con :disabled="form.generando". -->
+      <button
+        id="cancelConfirm"
+        @click="form.volver()"
+        :disabled="form.generando"
+        type="button"
+        class="inline-flex min-h-10 items-center rounded-lg px-4 font-medium text-slate-600 hover:bg-slate-100 disabled:cursor-not-allowed disabled:opacity-50 disabled:hover:bg-transparent"
+      >
+        Cancelar
+      </button>
+
+      <!-- Confirmación | Botón de Publicación (#acceptConfirm): Criterio Reactividad (Loading y Botón Interactivo) - Dispara la llamada al servidor mediante @click="form.publicar()", muestra spinner SVG animado y cambia su texto de 'Confirmar' a 'Generando' reactivamente con x-text mientras form.generando es true, deshabilitando el botón. -->
+      <button
+        id="acceptConfirm"
+        @click="form.publicar()"
+        :disabled="form.generando"
+        :aria-busy="form.generando"
+        type="button"
+        class="inline-flex min-h-10 items-center justify-center gap-2 rounded-lg bg-primary px-5 font-semibold text-white shadow-sm hover:bg-primary-700 disabled:cursor-wait disabled:opacity-70"
+      >
+        <span x-show="form.generando" aria-hidden="true" class="h-4 w-4 shrink-0 animate-spin rounded-full border-2 border-white/40 border-t-white"></span>
+        <span x-text="form.generando ? 'Generando' : 'Confirmar'"></span>
+      </button>
+    </div>
+  </section>
+</div>
