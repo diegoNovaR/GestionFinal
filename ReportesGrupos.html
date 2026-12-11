@@ -1,0 +1,79 @@
+<!-- Reportes | Sección de grupos (#reportGroupsSection): Criterio Navegación - x-show="g.visible" la muestra solo en las pestañas Facultades y Líneas (vista de Angélica); x-data="gruposReportes" expone el store reportesGrupos como g. -->
+<section id="reportGroupsSection" x-data="gruposReportes" x-show="g.visible" class="min-w-0 rounded-2xl border border-slate-200 bg-white p-5">
+  <h3 id="reportGroupsTitle" class="text-base font-bold text-slate-900" x-text="g.titulo"></h3>
+  <p id="reportGroupsDescription" class="mt-1 text-xs leading-relaxed text-slate-500" x-text="g.descripcion"></p>
+
+  <!-- Reportes | Botones de desglose (#reportGroupBreakdown): Criterio Reactividad (Filtrado Reactivo) - @click cambia g.desglose y :aria-pressed marca el activo; el botón de publicaciones se oculta con x-show en facultades. -->
+  <div id="reportGroupBreakdown" class="mt-4 flex flex-wrap gap-2" role="group" aria-label="Desglose de la comparación">
+    <button type="button" @click="g.desglose = 'categorias'" :aria-pressed="g.desgloseEfectivo === 'categorias'" class="min-h-11 rounded-lg border border-slate-200 px-3 py-2 text-xs font-semibold text-primary aria-pressed:bg-primary aria-pressed:text-white">Por tipo de producción</button>
+    <button type="button" @click="g.desglose = 'proyectos'" :aria-pressed="g.desgloseEfectivo === 'proyectos'" class="min-h-11 rounded-lg border border-slate-200 px-3 py-2 text-xs font-semibold text-primary aria-pressed:bg-primary aria-pressed:text-white">Estados de proyectos</button>
+    <button id="reportGroupPublicationMode" type="button" x-show="!g.esFacultades" @click="g.desglose = 'publicaciones'" :aria-pressed="g.desgloseEfectivo === 'publicaciones'" class="min-h-11 rounded-lg border border-slate-200 px-3 py-2 text-xs font-semibold text-primary aria-pressed:bg-primary aria-pressed:text-white">Estados de publicaciones</button>
+  </div>
+
+  <div class="mt-4 flex flex-wrap items-end justify-between gap-4">
+    <!-- Reportes | Buscador de grupos (#reportGroupSearch): Criterio Reactividad (Filtrado Reactivo) - x-model.debounce.300ms enlaza g.busqueda; al escribir se recalculan g.filasGrupo, la tabla y el gráfico. -->
+    <div class="w-full sm:max-w-sm">
+      <label id="reportGroupSearchLabel" for="reportGroupSearch" class="mb-2 block text-xs font-semibold text-slate-600" x-text="g.etiquetaBusqueda"></label>
+      <input id="reportGroupSearch" type="search" x-model.debounce.300ms="g.busqueda" class="app-field w-full rounded-lg border border-slate-300 px-3 py-2.5 text-sm" placeholder="Escribe un nombre">
+    </div>
+    <!-- Reportes | Check grupos vacíos (#reportGroupShowEmpty): Criterio Reactividad (Filtrado Reactivo) - x-model enlaza g.mostrarVacios y decide si g.filasGrupo incluye grupos sin registros. -->
+    <label class="inline-flex min-h-11 cursor-pointer items-center gap-2 text-xs text-slate-600">
+      <input id="reportGroupShowEmpty" type="checkbox" x-model="g.mostrarVacios" class="h-4 w-4 accent-primary">Incluir grupos sin registros
+    </label>
+  </div>
+
+  <div id="reportGroupsContext" class="mt-4 rounded-lg bg-slate-50 p-3 text-xs leading-relaxed text-slate-600" aria-live="polite" x-text="g.contexto"></div>
+
+  <!-- Reportes | Gráfico de grupos (#reportGroupsChart): Criterio Reactividad (Poblamiento) - x-if crea el canvas solo si hay filas; x-effect redibuja Chart.js al cambiar g.configGrafico y App.graficos destruye la instancia anterior. -->
+  <div id="reportGroupsChartWrap" class="mt-4 min-w-0">
+    <template x-if="g.paginaDeFilas.length">
+      <div :class="'relative w-full ' + (g.paginaDeFilas.length > 5 ? 'h-96' : 'h-64')">
+        <canvas id="reportGroupsChart" role="img" :aria-label="g.titulo + '. Consulta los valores y filtros en la tabla siguiente.'" x-effect="App.graficos.dibujar($el, g.configGrafico)"></canvas>
+      </div>
+    </template>
+    <p x-show="!g.paginaDeFilas.length" class="rounded-lg bg-slate-50 p-4 text-sm text-slate-500">No hay grupos para este desglose y búsqueda. Cambia los filtros o incluye los grupos sin registros.</p>
+  </div>
+
+  <p class="mt-4 text-xs leading-relaxed text-slate-500">Pulsa una cantidad para filtrar el grupo y su categoría o estado. Pulsa el nombre para filtrar solo el grupo. La comparación conserva los demás grupos.</p>
+
+  <!-- Reportes | Tabla de grupos (#reportGroupsTable): Criterio Reactividad (Poblamiento) - x-for sobre g.filasTabla genera una fila por grupo y un x-for anidado sobre fila.celdas genera las cantidades; @click aplica el filtro compartido con el resto del reporte. -->
+  <div id="reportGroupsTable" class="mt-3" x-show="g.paginaDeFilas.length">
+    <div class="overflow-x-auto focus-visible:outline focus-visible:outline-2 focus-visible:outline-primary" tabindex="0" role="region" aria-label="Tabla comparativa; desplázate horizontalmente para ver todas las columnas">
+      <table class="w-full text-left text-xs [&_th]:px-2 [&_th]:py-3 [&_td]:px-2 [&_td]:py-2 [&_td]:border-b [&_td]:border-slate-100">
+        <caption class="sr-only" x-text="g.titulo + '. Las cantidades permiten filtrar los registros.'"></caption>
+        <thead class="bg-slate-50 text-slate-600">
+          <tr>
+            <th scope="col" class="min-w-[220px]" x-text="g.esFacultades ? 'Facultad' : 'Línea de investigación'"></th>
+            <template x-for="(c, i) in g.columnas" :key="i"><th scope="col" class="min-w-[100px] text-center" x-text="c.nombre"></th></template>
+            <th scope="col" class="text-center">Total del desglose</th>
+          </tr>
+        </thead>
+        <tbody>
+          <template x-for="fila in g.filasTabla" :key="fila.id">
+            <tr :class="fila.seleccionada ? 'bg-primary/5' : ''">
+              <th scope="row" class="border-b border-slate-100 font-normal">
+                <button type="button" @click="g.filtrar(fila.filtro)" :aria-pressed="g.activo(fila.filtro)" :aria-label="g.etiquetaFiltro(fila.filtro, fila.nombre)" class="min-h-11 w-full rounded-lg border border-slate-200 px-3 py-2 text-left text-xs font-semibold text-primary transition-colors hover:bg-slate-50 aria-pressed:border-primary aria-pressed:bg-primary/5" x-text="fila.nombre"></button>
+              </th>
+              <template x-for="celda in fila.celdas" :key="celda.clave">
+                <td class="text-center">
+                  <button type="button" @click="g.filtrar(celda.filtro)" :aria-pressed="g.activo(celda.filtro)" :aria-label="g.etiquetaFiltro(celda.filtro, celda.descripcion)" class="min-h-11 min-w-11 rounded-lg border border-slate-200 px-3 py-2 text-center text-xs text-primary transition-colors hover:bg-slate-50 aria-pressed:border-primary aria-pressed:bg-primary/5" x-text="celda.valor"></button>
+                </td>
+              </template>
+              <td class="text-center font-semibold text-slate-900" x-text="fila.total"></td>
+            </tr>
+          </template>
+        </tbody>
+      </table>
+    </div>
+  </div>
+
+  <!-- Reportes | Paginación de grupos (#reportGroupsPagination): Criterio Reactividad (Poblamiento) - @click modifica g.pagina, :disabled bloquea los extremos y x-text muestra el rango actual. -->
+  <div id="reportGroupsPagination" class="mt-4 flex flex-wrap items-center justify-between gap-3">
+    <p class="text-xs text-slate-500" x-text="g.textoPaginacion"></p>
+    <div class="flex gap-2" x-show="g.totalPaginas > 1">
+      <button type="button" class="app-pagination-button" aria-label="Página anterior de grupos" @click="g.pagina = g.paginaActual - 1" :disabled="g.paginaActual <= 1">Anterior</button>
+      <span class="self-center text-xs" x-text="g.paginaActual + ' / ' + g.totalPaginas"></span>
+      <button type="button" class="app-pagination-button" aria-label="Página siguiente de grupos" @click="g.pagina = g.paginaActual + 1" :disabled="g.paginaActual >= g.totalPaginas">Siguiente</button>
+    </div>
+  </div>
+</section>

@@ -1,0 +1,262 @@
+<!-- Actividades | Contenedor de Vista (section): Criterio Navegación - Contenedor principal del CU Gestión de Actividades activado mediante x-show="estado.modulo === 'actividades'". -->
+<section x-data="listaActividades" :aria-busy="lista.cargando" class="flex min-h-full w-full flex-1 flex-col">
+  <!-- Actividades | Esqueleto de Carga (#activitiesSkeleton): Criterio Reactividad (Loading) - Muestra el esqueleto inicial mientras responde el servidor mediante x-show="lista.cargando && !lista.cargado" y se oculta automáticamente al procesar la respuesta. -->
+  <div
+    id="activitiesSkeleton"
+    x-show="lista.cargando && !lista.cargado"
+    class="flex min-h-0 w-full flex-1 flex-col space-y-6 pb-12"
+    role="status"
+    aria-busy="true"
+    aria-label="Cargando actividades de seguimiento"
+  >
+    <div class="flex flex-col gap-4 md:flex-row md:items-start md:justify-between">
+      <div class="min-w-0 space-y-2">
+        <div class="animate-pulse bg-slate-200/80 h-8 w-72 max-w-full rounded-lg"></div>
+        <div class="animate-pulse bg-slate-200/80 h-4 w-96 max-w-full rounded-md"></div>
+      </div>
+      <div class="animate-pulse bg-slate-200/80 h-11 w-full rounded-lg sm:w-28"></div>
+    </div>
+    <?!= include('SkeletonTarjetasActividades'); ?>
+    <span class="sr-only">Cargando</span>
+  </div>
+  <!-- Actividades | Contenedor de Datos (#activitiesContent): Criterio Reactividad (Poblamiento) - Se hace visible cuando la respuesta del servidor ha llegado o existen datos en memoria mediante x-show="!lista.cargando || lista.cargado". -->
+  <div id="activitiesContent" x-show="!lista.cargando || lista.cargado" class="flex min-h-full w-full flex-1 flex-col">
+    <div class="flex flex-col gap-4 md:flex-row md:items-start md:justify-between">
+      <div class="min-w-0">
+        <h2 class="text-2xl font-extrabold tracking-tight text-slate-900 sm:text-3xl">Actividades de seguimiento</h2>
+        <p class="mt-1 text-sm text-slate-600">Gestión, programación y asignación de actividades y matrices de seguimiento de investigación.</p>
+      </div>
+      <div class="flex w-full flex-col gap-2 sm:w-auto sm:flex-row sm:items-center">
+        <!-- Actividades | Selector Personalizado (#activitiesClassFilter): Criterio Reactividad (Filtrado Reactivo) - Selector interactivo que filtra actividades reactivamente por clase mediante enlace bidireccional x-model="lista.clase" y recalcula lista.filtradas y lista.visibles. -->
+        <div
+          class="w-full min-w-0 sm:w-64"
+          x-data="selectorPersonalizado({ id: 'activitiesClassFilter', etiqueta: 'Filtrar actividades por clase', textoInicial: 'Todas las clases', opcional: true, opciones: () => lista.opcionesClases.map(c => ({ valor: c.id, etiqueta: c.nombre })), deshabilitado: () => lista.cargando })"
+          x-modelable="seleccion"
+          x-model="lista.clase"
+          @seleccion="lista.clase = $event.detail; lista.pagina = 1"
+        >
+          <?!= include('SelectorPersonalizado'); ?>
+        </div>
+        <!-- Actividades | Botón de Acción (#generateActivityButton): Criterio Navegación (Transición al CU Generar Actividad) - Botón interactivo que inicia la transición modal abriendo el diálogo del CU Generar Actividad mediante @click="$store.formulario.abrir()". -->
+        <button
+          id="generateActivityButton"
+          type="button"
+          @click="$store.formulario.abrir()"
+          class="inline-flex min-h-11 items-center justify-center rounded-lg bg-primary px-5 text-sm font-semibold text-white shadow-sm hover:bg-primary-700"
+        >
+          Generar
+        </button>
+      </div>
+    </div>
+    <!-- Actividades | Banner de Error y Botón de Reintento: Criterio Reactividad (Recuperación de Estado) - Notificación accesible mostrada reactivamente mediante x-show="lista.error" con botón que reintenta la llamada al servidor mediante @click="lista.cargar(true)" deshabilitado durante la petición con :disabled="lista.cargando". -->
+    <div x-show="lista.error" role="alert" class="mt-5 rounded-xl border border-red-200 bg-red-50 p-4 text-sm text-red-800">
+      <p x-text="lista.error"></p>
+      <button
+        type="button"
+        @click="lista.cargar(true)"
+        :disabled="lista.cargando"
+        class="mt-2 min-h-11 font-semibold underline disabled:opacity-50"
+      >
+        Reintentar
+      </button>
+    </div>
+    <!-- Actividades | Esqueleto de Carga de Lista (#activitiesListSkeleton): Criterio Reactividad (Loading) - Esqueleto visible durante el refresco o cambio de filtro mediante x-show="lista.cargando && lista.cargado". -->
+    <div
+      id="activitiesListSkeleton"
+      x-show="lista.cargando && lista.cargado"
+      class="mt-6"
+      role="status"
+      aria-label="Actualizando actividades"
+    >
+      <?!= include('SkeletonTarjetasActividades'); ?>
+    </div>
+    <!-- Actividades | Sección de Estado Vacío (#activitiesEmpty): Criterio Reactividad (Poblamiento) - Panel visible reactivamente mediante x-show="!lista.cargando && !lista.error && !lista.filtradas.length" cuando la respuesta del servidor no tiene actividades para el filtro seleccionado. -->
+    <section
+      id="activitiesEmpty"
+      x-show="!lista.cargando && !lista.error && !lista.filtradas.length"
+      class="mt-5 rounded-xl border-2 border-dashed border-slate-200 bg-slate-50/50 px-5 py-12 text-center"
+    >
+      <h3 class="text-sm font-semibold text-slate-800">No hay actividades de seguimiento registradas</h3>
+      <p class="mt-1 text-xs text-slate-500">Las actividades de la clase seleccionada aparecerán aquí después de ser generadas.</p>
+    </section>
+    <!-- Actividades | Cuadrícula de Tarjetas (#activitiesGrid): Criterio Reactividad (Poblamiento de Datos con x-for) - Recorre declarativamente las actividades retornadas por el servidor mediante <template x-for="actividad in lista.visibles" :key="actividad.idClase + '_' + actividad.idTarea">. -->
+    <div
+      id="activitiesGrid"
+      x-show="!lista.cargando && lista.filtradas.length"
+      class="mt-6 grid w-full grid-cols-1 gap-4 sm:grid-cols-2 xl:grid-cols-3 2xl:grid-cols-4"
+    >
+      <template x-for="actividad in lista.visibles" :key="actividad.idClase + '_' + actividad.idTarea">
+        <!-- Actividades | Tarjeta de Actividad (<article>): Criterio Reactividad (Poblamiento) - Renderizado dinámico de datos de la respuesta del servidor: título (x-text), estado badge (x-text), clase (x-text), tema (x-text), plantilla (:href, x-text), fecha de vencimiento (x-text) y enlace a Classroom (:href). -->
+        <article class="flex flex-col rounded-2xl border border-slate-200/90 bg-white px-5 pb-5 pt-5 shadow-sm sm:px-6">
+          <div class="flex items-start justify-between gap-3">
+            <h3 class="min-w-0 break-words text-sm font-bold leading-snug text-slate-900" x-text="actividad.titulo"></h3>
+            <span class="ui-badge ui-badge--success ui-badge--compact">
+              <i data-lucide="circle-check" class="h-3 w-3" aria-hidden="true"></i>
+              <span x-text="actividad.estado === 'DRAFT' ? 'Borrador' : 'Publicada'"></span>
+            </span>
+          </div>
+          <div class="mt-4 space-y-2 border-t border-slate-100 pt-3 text-sm">
+            <div class="flex items-center justify-between gap-3">
+              <span class="text-slate-500">Clase</span>
+              <strong class="text-right text-xs font-bold text-slate-900" x-text="actividad.nombreClase || actividad.idClase"></strong>
+            </div>
+            <div
+              class="flex min-h-5 items-center justify-between gap-3"
+              :class="{ invisible: !actividad.nombreTema }"
+              :aria-hidden="!actividad.nombreTema"
+            >
+              <span class="text-slate-500">Tema</span>
+              <strong class="text-right text-xs font-medium text-slate-900" x-text="actividad.nombreTema || '—'"></strong>
+            </div>
+            <div class="flex items-center justify-between gap-3">
+              <span class="text-slate-500">Plantilla</span>
+              <a
+                :href="url(actividad.enlacePlantilla)"
+                target="_blank"
+                rel="noopener noreferrer"
+                class="inline-flex items-center gap-1.5 text-right text-xs font-bold text-primary hover:underline"
+              >
+                <i data-lucide="external-link" class="h-3.5 w-3.5 shrink-0" aria-hidden="true"></i>
+                <span x-text="actividad.nombrePlantilla || 'Plantilla vinculada'"></span>
+              </a>
+            </div>
+            <div class="flex items-center justify-between gap-3">
+              <span class="text-slate-500">Vencimiento</span>
+              <strong class="text-right text-xs font-medium text-slate-900" x-text="lista.vencimiento(actividad.fechaLimite)"></strong>
+            </div>
+          </div>
+          <a
+            x-show="url(actividad.enlaceTarea) !== '#'"
+            :href="url(actividad.enlaceTarea)"
+            target="_blank"
+            rel="noopener noreferrer"
+            class="pressable-link mt-6 inline-flex min-h-12 items-center justify-center gap-2 rounded-lg bg-primary px-4 text-sm font-semibold text-white shadow-sm hover:bg-primary-700"
+          >
+            <i data-lucide="external-link" class="h-4 w-4" aria-hidden="true"></i>
+            Abrir en Classroom
+          </a>
+        </article>
+      </template>
+    </div>
+    <!-- Actividades | Paginador de Resultados (#activitiesPagination): Criterio Navegación y Reactividad (Paginación con x-for) - Muestra resumen reactivo con x-text="lista.resumen" y genera botones interactivos de página declarativamente mediante <template x-for="pagina in lista.paginas" :key="pagina">. -->
+    <div
+      id="activitiesPagination"
+      x-show="!lista.cargando && lista.filtradas.length"
+      class="mt-auto flex w-full flex-col gap-3 pb-4 pt-12 sm:flex-row sm:items-center sm:justify-between"
+    >
+      <p id="activitiesPaginationSummary" aria-live="polite" class="text-xs font-medium text-slate-600" x-text="lista.resumen"></p>
+      <nav x-show="lista.paginas > 1" aria-label="Páginas de actividades" class="flex flex-wrap items-center justify-center gap-1.5">
+        <button
+          id="activitiesPreviousPage"
+          type="button"
+          @click="lista.cambiarPagina(lista.paginaActual - 1)"
+          :disabled="lista.paginaActual === 1"
+          class="app-pagination-button min-w-[5.5rem]"
+        >
+          Anterior
+        </button>
+        <template x-for="pagina in lista.paginas" :key="pagina">
+          <button
+            type="button"
+            @click="lista.cambiarPagina(pagina)"
+            :class="{ 'is-active': pagina === lista.paginaActual }"
+            :aria-current="pagina === lista.paginaActual ? 'page' : null"
+            :aria-label="'Página ' + pagina"
+            class="app-pagination-button"
+            x-text="pagina"
+          ></button>
+        </template>
+        <button
+          id="activitiesNextPage"
+          type="button"
+          @click="lista.cambiarPagina(lista.paginaActual + 1)"
+          :disabled="lista.paginaActual === lista.paginas"
+          class="app-pagination-button min-w-[5.5rem]"
+        >
+          Siguiente
+        </button>
+      </nav>
+    </div>
+  </div>
+</section>
+<script>
+var App = window.App || (window.App = {});
+/**
+ * Crea el store reactivo de actividades: filtros, paginación y llamadas al servidor.
+ * @returns {Object} Store reactivo de lista de actividades.
+ */
+App.crearEstadoActividades = function () {
+  return {
+    cargando: false, cargado: false, error: '', clase: '', pagina: 1, porPagina: 8,
+    get actividades() { return App.estado.actividades; },
+    get opcionesClases() {
+      var clases = new Map(App.estado.classroom.clases.map(c => [String(c.id), c.nombre]));
+      this.actividades.forEach(a => clases.set(String(a.idClase), a.nombreClase || a.idClase));
+      return Array.from(clases, ([id, nombre]) => ({ id, nombre }))
+        .sort((a, b) => a.nombre.localeCompare(b.nombre, 'es'));
+    },
+    get filtradas() { return this.actividades.filter(a => !this.clase || String(a.idClase) === this.clase); },
+    get paginas() { return Math.max(1, Math.ceil(this.filtradas.length / this.porPagina)); },
+    get paginaActual() { return Math.min(this.pagina, this.paginas); },
+    get inicio() { return (this.paginaActual - 1) * this.porPagina; },
+    get visibles() { return this.filtradas.slice(this.inicio, this.inicio + this.porPagina); },
+    get resumen() {
+      return this.filtradas.length ? 'Mostrando ' + (this.inicio + 1) + ' a ' +
+        Math.min(this.inicio + this.porPagina, this.filtradas.length) + ' de ' + this.filtradas.length + ' actividades' : '';
+    },
+    cambiarPagina(pagina) { this.pagina = Math.max(1, Math.min(pagina, this.paginas)); },
+    vencimiento(valor) {
+      var fecha = new Date(valor);
+      return valor && !isNaN(fecha.getTime()) ? new Intl.DateTimeFormat('es-PE', {
+        timeZone: 'America/Lima', day: '2-digit', month: 'short', year: 'numeric',
+        hour: '2-digit', minute: '2-digit', hour12: false
+      }).format(fecha) : 'Sin fecha';
+    },
+    /**
+     * Carga o actualiza las actividades desde el servidor y sincroniza Drive y Classroom.
+     * @param {boolean} [forzar] Si es true, fuerza la recarga ignorando la caché.
+     */
+    async cargar(forzar) {
+      if (this.cargando || (this.cargado && !forzar)) return;
+      this.cargando = true;
+      this.error = '';
+      App.estado.cargas.actividades = 'cargando';
+      try {
+        var datos = await App.servidor('obtenerDatosModuloActividades');
+        if (!datos || !Array.isArray(datos.actividades)) throw new Error('Respuesta de actividades no válida.');
+        App.estado.actividades = datos.actividades;
+        if (datos.configuracionDrive) {
+          App.estado.drive = datos.configuracionDrive;
+          App.estado.cargas.drive = 'cargada';
+        }
+        if (datos.clasesCargadas && Array.isArray(datos.clases)) {
+          App.estado.classroom.clases = datos.clases;
+          App.estado.cargas.classroom = 'cargada';
+        }
+        this.cargado = true;
+        this.pagina = 1;
+        App.estado.cargas.actividades = 'cargada';
+      } catch (error) {
+        this.error = error.message || 'No se pudieron cargar las actividades.';
+        App.estado.cargas.actividades = 'error';
+      } finally {
+        this.cargando = false;
+      }
+    }
+  };
+};
+// Actividades | Registro Alpine: store actividades y componente listaActividades.
+document.addEventListener('alpine:init', function () {
+  Alpine.store('actividades', App.crearEstadoActividades());
+  Alpine.data('listaActividades', function () {
+    return {
+      lista: Alpine.store('actividades'),
+      url: App.urlExterna,
+      init() {
+        this.$watch('lista.visibles', () => this.$nextTick(App.iconos));
+      }
+    };
+  });
+});
+
+</script>

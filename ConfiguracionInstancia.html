@@ -1,0 +1,180 @@
+<!-- Instancia | Parámetros de la Instancia (#instanceSettings): Criterio Reactividad (Poblamiento) - Tarjeta de la pantalla Configuración con x-data="ajustesInstanciaVista": muestra los parámetros de la hoja Configuracion devueltos por el servidor, permite editar el nombre de la instancia y lista los archivos de la instancia con x-for. -->
+<section id="instanceSettings" x-data="ajustesInstanciaVista" :aria-busy="a.cargando" class="mt-6 w-full rounded-2xl border border-slate-200 bg-white shadow-sm" aria-labelledby="instanceSettingsTitle">
+  <div class="border-b border-slate-100 p-5 sm:p-6">
+    <h3 id="instanceSettingsTitle" class="font-bold text-base text-slate-900 sm:text-lg">Parámetros de la instancia</h3>
+    <p class="mt-1 text-xs leading-relaxed text-slate-600 sm:text-sm">Datos guardados en la hoja «Configuracion» de la carpeta de la instancia.</p>
+  </div>
+
+  <!-- Instancia | Esqueleto de Carga (#instanceSettingsSkeleton): Criterio Reactividad (Loading) - Se muestra con x-show="a.cargando && !a.cargado" mientras responde el servidor y se oculta al llegar los datos. -->
+  <div id="instanceSettingsSkeleton" x-show="a.cargando && !a.cargado" class="space-y-4 p-5 sm:p-6" role="status" aria-label="Cargando parámetros de la instancia">
+    <div class="animate-pulse bg-slate-200/80 h-4 w-40 rounded-md"></div>
+    <div class="animate-pulse bg-slate-200/80 h-11 w-full rounded-lg"></div>
+    <div class="animate-pulse bg-slate-200/80 h-4 w-3/4 rounded-md"></div>
+    <div class="animate-pulse bg-slate-200/80 h-4 w-2/3 rounded-md"></div>
+  </div>
+
+  <!-- Instancia | Error de Carga (#instanceSettingsError): Criterio Reactividad (Loading y Recuperación) - Alerta con role="alert" visible con x-show="a.error" y botón Reintentar @click="a.cargar(true)" deshabilitado con :disabled="a.cargando". -->
+  <div id="instanceSettingsError" x-show="a.error" role="alert" class="m-5 rounded-lg bg-red-50 p-3 text-sm text-red-800 sm:m-6">
+    <p x-text="a.error"></p>
+    <button type="button" @click="a.cargar(true)" :disabled="a.cargando" class="mt-2 min-h-10 font-semibold underline disabled:opacity-50">Reintentar</button>
+  </div>
+
+  <!-- Instancia | Contenido de Parámetros (#instanceSettingsContent): Criterio Reactividad (Poblamiento de Datos) - Visible con x-show="a.cargado"; formulario del nombre con x-model="a.nombre", validación en vivo (obligatorio, máximo 80), botón Guardar con :disabled="a.guardando || !a.nombreCambiado" y texto "Guardando…", mensajes aria-live y listas de parámetros y archivos pobladas con x-for. -->
+  <div id="instanceSettingsContent" x-show="a.cargado" class="space-y-6 p-5 sm:p-6">
+    <form class="space-y-2" @submit.prevent="a.guardar()" novalidate>
+      <label for="instanceNameInput" class="block text-sm font-medium text-slate-800">Nombre de la instancia</label>
+      <div class="flex flex-col gap-2 sm:flex-row">
+        <input
+          id="instanceNameInput"
+          type="text"
+          x-model="a.nombre"
+          @input="a.nombreTocado = true; a.mensaje = ''; a.errorGuardar = ''"
+          @blur="a.nombreTocado = true"
+          :disabled="a.guardando"
+          :aria-invalid="a.errorNombre ? 'true' : 'false'"
+          aria-describedby="instanceNameError instanceNameStatus"
+          autocomplete="off"
+          class="app-field flex h-11 w-full min-w-0 rounded-lg bg-white px-3.5 py-2 text-sm outline-none ring-1 ring-slate-300 ring-inset focus:ring-2 focus:ring-primary disabled:bg-slate-50 disabled:text-slate-500"
+          :class="a.errorNombre ? 'has-error' : ''"
+        />
+        <button
+          id="instanceNameSave"
+          type="submit"
+          :disabled="a.guardando || !a.nombreCambiado"
+          class="pressable-link inline-flex min-h-11 shrink-0 items-center justify-center gap-2 rounded-lg bg-primary px-5 text-sm font-semibold text-white shadow-sm hover:bg-primary-700 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary disabled:cursor-not-allowed disabled:opacity-60"
+        >
+          <svg x-show="a.guardando" class="h-4 w-4 animate-spin" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21 12a9 9 0 1 1-6.219-8.56"></path></svg>
+          <span x-text="a.guardando ? 'Guardando…' : 'Guardar nombre'">Guardar nombre</span>
+        </button>
+      </div>
+      <p id="instanceNameError" x-show="a.errorNombre" x-text="a.errorNombre" role="alert" class="app-field-error"></p>
+      <p id="instanceNameStatus" aria-live="polite" class="text-xs font-medium" :class="a.errorGuardar ? 'text-red-700' : 'text-emerald-700'" x-show="a.mensaje || a.errorGuardar" x-text="a.errorGuardar || a.mensaje"></p>
+      <p class="text-xs text-slate-500">Cambia el nombre que se muestra en el sistema; el nombre de la carpeta en Drive no se modifica.</p>
+    </form>
+
+    <div>
+      <h4 class="text-sm font-semibold text-slate-800">Datos de la instancia</h4>
+      <dl class="mt-2 grid gap-x-6 gap-y-2 text-sm sm:grid-cols-2">
+        <template x-for="p in a.parametrosLectura" :key="p.clave">
+          <div>
+            <dt class="font-medium text-slate-500" x-text="p.etiqueta"></dt>
+            <dd class="break-words text-slate-800" x-text="p.valor || '—'"></dd>
+          </div>
+        </template>
+      </dl>
+    </div>
+
+    <div>
+      <h4 class="text-sm font-semibold text-slate-800">Archivos de la instancia</h4>
+      <ul class="mt-2 grid gap-2 sm:grid-cols-2" aria-label="Archivos de la instancia">
+        <template x-for="archivo in a.archivos" :key="archivo.url">
+          <li>
+            <a
+              :href="url(archivo.url)"
+              target="_blank"
+              rel="noopener noreferrer"
+              class="inline-flex min-h-10 w-full items-center rounded-lg border border-slate-200 px-3 text-sm font-medium text-primary hover:bg-slate-50 focus-visible:outline focus-visible:outline-2 focus-visible:outline-primary"
+              x-text="archivo.etiqueta"
+            ></a>
+          </li>
+        </template>
+      </ul>
+    </div>
+  </div>
+</section>
+<script>
+var App = window.App || (window.App = {});
+
+/** Etiquetas en español de los parámetros de la hoja Configuracion. */
+App.etiquetasParametros = {
+  SISTEMA: 'Sistema',
+  VERSION_ESTRUCTURA: 'Versión de la estructura',
+  NOMBRE_INSTANCIA: 'Nombre de la instancia',
+  FECHA_CREACION: 'Fecha de creación',
+  CREADA_POR: 'Creada por'
+};
+
+/**
+ * Crea el store reactivo de los parámetros de la instancia (carga y guardado del nombre).
+ * @returns {Object} Store con estados (cargando, guardando, error, mensaje) y acciones.
+ */
+App.crearEstadoAjustes = function () {
+  return {
+    cargando: false, cargado: false, error: '', guardando: false, mensaje: '', errorGuardar: '',
+    parametros: [], archivos: [], nombre: App.nombreInstancia || '', nombreOriginal: App.nombreInstancia || '', nombreTocado: false,
+    get errorNombre() {
+      if (!this.nombreTocado) return '';
+      var longitud = this.nombre.trim().length;
+      if (!longitud) return 'Ingresa un nombre para la instancia.';
+      if (longitud > 80) return 'El nombre no puede superar los 80 caracteres.';
+      return '';
+    },
+    get nombreCambiado() { return this.nombre.trim() !== this.nombreOriginal; },
+    // Parámetros de solo lectura (el nombre se edita en el formulario).
+    get parametrosLectura() {
+      var formato = function (clave, valor) {
+        if (clave !== 'FECHA_CREACION') return valor;
+        var fecha = new Date(valor);
+        return isNaN(fecha.getTime()) ? valor : new Intl.DateTimeFormat('es-PE', { timeZone: 'America/Lima', dateStyle: 'medium', timeStyle: 'short' }).format(fecha);
+      };
+      return this.parametros.filter(function (p) { return !p.editable; }).map(function (p) {
+        return { clave: p.clave, etiqueta: App.etiquetasParametros[p.clave] || p.clave, valor: formato(p.clave, p.valor) };
+      });
+    },
+    /**
+     * Consulta al servidor los parámetros y archivos de la instancia.
+     * @param {boolean} [forzar] Si es true, vuelve a consultar aunque ya estén cargados.
+     */
+    async cargar(forzar) {
+      if (this.cargando || (this.cargado && !forzar)) return;
+      this.cargando = true;
+      this.error = '';
+      try {
+        var datos = await App.servidor('obtenerConfiguracionInstancia');
+        if (!datos || !Array.isArray(datos.parametros) || !Array.isArray(datos.archivos)) throw new Error('Respuesta de parámetros no válida.');
+        this.parametros = datos.parametros;
+        this.archivos = datos.archivos.filter(function (a) { return App.urlExterna(a.url) !== '#'; });
+        var nombre = datos.parametros.find(function (p) { return p.clave === 'NOMBRE_INSTANCIA'; });
+        this.nombreOriginal = (nombre && nombre.valor) || App.nombreInstancia || '';
+        this.nombre = this.nombreOriginal;
+        this.cargado = true;
+      } catch (error) {
+        console.error('No se pudieron cargar los parámetros de la instancia', error);
+        this.error = 'No se pudieron cargar los parámetros de la instancia.';
+      } finally {
+        this.cargando = false;
+      }
+    },
+    /**
+     * Guarda el nombre nuevo de la instancia en la hoja Configuracion.
+     */
+    async guardar() {
+      this.nombreTocado = true;
+      if (this.errorNombre || !this.nombreCambiado || this.guardando) return;
+      this.guardando = true;
+      this.mensaje = '';
+      this.errorGuardar = '';
+      try {
+        var respuesta = await App.servidor('guardarNombreInstancia', this.nombre.trim());
+        if (!respuesta || !respuesta.nombre) throw new Error('Respuesta de guardado no válida.');
+        this.nombreOriginal = respuesta.nombre;
+        this.nombre = respuesta.nombre;
+        App.nombreInstancia = respuesta.nombre;
+        this.mensaje = 'Nombre guardado.';
+      } catch (error) {
+        console.error('No se pudo guardar el nombre de la instancia', error);
+        this.errorGuardar = 'No se pudo guardar el nombre. Inténtalo de nuevo.';
+      } finally {
+        this.guardando = false;
+      }
+    }
+  };
+};
+// Instancia | Registro Alpine: store ajustesInstancia y componente ajustesInstanciaVista.
+document.addEventListener('alpine:init', function () {
+  Alpine.store('ajustesInstancia', App.crearEstadoAjustes());
+  Alpine.data('ajustesInstanciaVista', function () {
+    return { a: Alpine.store('ajustesInstancia'), url: App.urlExterna };
+  });
+});
+</script>

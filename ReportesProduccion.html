@@ -1,0 +1,198 @@
+<!-- Reportes | Sección de producción (#reportProductionSection): Criterio Reactividad (Poblamiento) - x-data="produccionReportes" expone el store reportesProduccion como p; x-show="r.tareaActual" la muestra solo con una tarea elegida (r viene de vistaReportes). Incluye ReportesGrupos en su posición original (Persona C): no quitar la línea include. -->
+    <div id="reportProductionSection" x-data="produccionReportes" x-show="r.tareaActual" role="tabpanel" :aria-labelledby="p.pestanaActiva.id" class="space-y-6">
+    <section class="rounded-2xl border border-slate-200 bg-white p-5">
+      <div class="mb-4 flex flex-wrap items-center justify-between gap-3"><div><h3 class="text-base font-bold text-slate-900">2. Producción de investigación</h3><p class="mt-1 text-xs text-slate-500">Selecciona cómo agrupar la producción. Los filtros de esta sección afectan a todos sus gráficos y registros.</p></div>
+        <!-- Reportes | Botón Limpiar filtros (#reportClearFilters): Criterio Reactividad (Poblamiento) - @click llama p.limpiarFiltros(); :disabled mientras no haya chips activos en p.chipsActivos. -->
+        <button id="reportClearFilters" type="button" @click="p.limpiarFiltros()" :disabled="!p.chipsActivos.length" class="min-h-10 rounded-lg border border-slate-200 px-3 text-xs font-semibold text-primary hover:bg-slate-50 disabled:cursor-not-allowed disabled:opacity-60">Limpiar filtros de producción</button></div>
+      <!-- Reportes | Pestañas de vista (#reportTabs): Criterio Navegación - x-for sobre p.pestanas; @click cambia p.vista con p.cambiarVista, :aria-selected marca la activa y las flechas del teclado mueven entre pestañas. -->
+      <div id="reportTabs" class="flex flex-wrap gap-2 border-b border-slate-100 pb-4" role="tablist" aria-label="Vistas del reporte">
+        <template x-for="(t, i) in p.pestanas" :key="t.clave">
+          <button type="button" role="tab" aria-controls="reportProductionSection" :id="t.id" :aria-selected="p.vista === t.clave" :tabindex="p.vista === t.clave ? 0 : -1" @click="p.cambiarVista(t.clave)" @keydown="teclaPestana($event, i)" class="min-h-11 rounded-lg px-4 py-2.5 text-sm font-semibold text-slate-600 hover:bg-slate-100 aria-selected:bg-primary aria-selected:text-white aria-selected:hover:bg-primary" x-text="t.etiqueta"></button>
+        </template>
+      </div>
+
+      <div class="mt-4 grid grid-cols-1 gap-4 md:grid-cols-2 xl:grid-cols-3">
+        <div id="reportInvestigatorWrap" x-show="p.vista === 'investigadores'">
+          <label for="reportInvestigatorTrigger" class="mb-2 block text-xs font-semibold text-slate-600">Investigador</label>
+          <!-- Reportes | Selector de investigador (#reportInvestigator): Criterio Reactividad (Poblamiento) - Opciones desde p.opcionesInvestigador; x-model enlaza p.investigadorId; solo se muestra en la vista de investigadores. -->
+          <div
+            x-data="selectorPersonalizado({ id: 'reportInvestigator', etiqueta: 'Investigador', textoInicial: 'Todos los investigadores', opcional: true, opciones: () => p.opcionesInvestigador })"
+            x-modelable="seleccion"
+            x-model="p.investigadorId"
+          >
+            <?!= include('SelectorPersonalizado'); ?>
+          </div>
+        </div>
+        <div id="reportGroupWrap" x-show="p.vista !== 'investigadores'" class="md:col-span-2 xl:col-span-1">
+          <label for="reportGroupTrigger" class="mb-2 block text-sm font-medium" x-text="p.etiquetaGrupo">Facultad</label>
+          <!-- Reportes | Selector de facultad (#reportGroup): Criterio Reactividad (Poblamiento) - x-if lo crea solo en la vista de facultades; opciones desde p.opcionesGrupo y x-model enlaza p.facultad. -->
+          <template x-if="p.vista === 'facultades'">
+            <div
+              x-data="selectorPersonalizado({ id: 'reportGroup', etiqueta: 'Facultad', textoInicial: 'Todas las facultades', opcional: true, opciones: () => p.opcionesGrupo })"
+              x-modelable="seleccion"
+              x-model="p.facultad"
+            >
+              <?!= include('SelectorPersonalizado'); ?>
+            </div>
+          </template>
+          <!-- Reportes | Selector de línea (#reportGroup): Criterio Reactividad (Poblamiento) - x-if lo crea solo en la vista de líneas; opciones desde p.opcionesGrupo y x-model enlaza p.linea. -->
+          <template x-if="p.vista === 'lineas'">
+            <div
+              x-data="selectorPersonalizado({ id: 'reportGroup', etiqueta: 'Línea de investigación', textoInicial: 'Todas las líneas', opcional: true, opciones: () => p.opcionesGrupo })"
+              x-modelable="seleccion"
+              x-model="p.linea"
+            >
+              <?!= include('SelectorPersonalizado'); ?>
+            </div>
+          </template>
+        </div>
+        <div>
+          <label for="reportCategoryTrigger" class="mb-2 block text-xs font-semibold text-slate-600">Categoría</label>
+          <!-- Reportes | Selector de categoría (#reportCategory): Criterio Reactividad (Poblamiento) - Opciones desde p.categoriasDisponibles (según la vista); x-model enlaza p.categoria y @seleccion reinicia estado, indexación y clasificación con p.elegirCategoria. -->
+          <div
+            x-data="selectorPersonalizado({ id: 'reportCategory', etiqueta: 'Categoría', textoInicial: 'Todas las categorías', opcional: true, opciones: () => p.categoriasDisponibles.map(c => ({ valor: c[0], etiqueta: c[1] })) })"
+            x-modelable="seleccion"
+            x-model="p.categoria"
+            @seleccion="p.elegirCategoria($event.detail)"
+          >
+            <?!= include('SelectorPersonalizado'); ?>
+          </div>
+        </div>
+        <div>
+          <label for="reportRecordStateTrigger" class="mb-2 block text-xs font-semibold text-slate-600">Estado del registro</label>
+          <!-- Reportes | Selector de estado (#reportRecordState): Criterio Reactividad (Poblamiento) - Opciones desde p.estadosDisponibles; x-model enlaza p.estadoRegistro; se deshabilita si la categoría elegida no tiene estados. -->
+          <div
+            x-data="selectorPersonalizado({ id: 'reportRecordState', etiqueta: 'Estado del registro', textoInicial: 'Todos los estados', opcional: true, opciones: () => p.estadosDisponibles, deshabilitado: () => Boolean(p.categoria && !p.estadosDisponibles.length) })"
+            x-modelable="seleccion"
+            x-model="p.estadoRegistro"
+          >
+            <?!= include('SelectorPersonalizado'); ?>
+          </div>
+        </div>
+      </div>
+      <details class="mt-4 border-t border-slate-100 pt-3"><summary class="min-h-9 cursor-pointer text-xs font-semibold text-primary">Filtros de publicaciones: indexación, cuartil y ranking</summary>
+        <div class="mt-3 grid gap-4 md:grid-cols-2">
+          <div>
+            <label for="reportIndexationTrigger" class="mb-2 block text-xs font-semibold text-slate-600">Indexación</label>
+            <!-- Reportes | Selector de indexación (#reportIndexation): Criterio Reactividad (Poblamiento) - Opciones desde p.opcionesIndexacion; x-model enlaza p.indexacion; :deshabilitado con !p.esPublicacion. -->
+            <div
+              x-data="selectorPersonalizado({ id: 'reportIndexation', etiqueta: 'Indexación', textoInicial: 'Todas las indexaciones', opcional: true, opciones: () => p.opcionesIndexacion, deshabilitado: () => !p.esPublicacion })"
+              x-modelable="seleccion"
+              x-model="p.indexacion"
+            >
+              <?!= include('SelectorPersonalizado'); ?>
+            </div>
+          </div>
+          <div>
+            <label for="reportClassificationTrigger" class="mb-2 block text-xs font-semibold text-slate-600">Clasificación</label>
+            <!-- Reportes | Selector de clasificación (#reportClassification): Criterio Reactividad (Poblamiento) - Opciones desde p.opcionesClasificacion (cuartiles y rankings según categoría); x-model enlaza p.clasificacion; deshabilitado con !p.esPublicacion. -->
+            <div
+              x-data="selectorPersonalizado({ id: 'reportClassification', etiqueta: 'Clasificación', textoInicial: 'Todas las clasificaciones', opcional: true, opciones: () => p.opcionesClasificacion, deshabilitado: () => !p.esPublicacion })"
+              x-modelable="seleccion"
+              x-model="p.clasificacion"
+            >
+              <?!= include('SelectorPersonalizado'); ?>
+            </div>
+          </div>
+        </div>
+      </details>
+      <!-- Reportes | Descripción del alcance (#reportScopeDescription): Criterio Reactividad (Poblamiento) - x-text="p.descripcionAlcance" se recalcula con cualquier filtro. -->
+      <div id="reportScopeDescription" class="mt-4 rounded-lg bg-slate-50 px-3 py-2 text-xs leading-relaxed text-slate-600" aria-live="polite" x-text="p.descripcionAlcance"></div>
+      <!-- Reportes | Filtros activos (#reportActiveFilters): Criterio Reactividad (Poblamiento) - x-for sobre p.chipsActivos; cada chip quita su filtro con p.quitarFiltro. El PDF lee estos botones. -->
+      <div id="reportActiveFilters" class="mt-3 flex flex-wrap gap-2" role="group" aria-label="Filtros de producción activos">
+        <template x-for="chip in p.chipsActivos" :key="chip.clave">
+          <button type="button" @click="p.quitarFiltro(chip.clave)" :aria-label="'Quitar filtro: ' + chip.texto" class="inline-flex min-h-11 max-w-full items-center gap-2 rounded-lg border border-primary/20 bg-primary/5 px-3 py-2 text-left text-xs font-medium text-primary"><span x-text="chip.texto"></span><span aria-hidden="true">×</span></button>
+        </template>
+      </div>
+    </section>
+    <!-- Reportes | Perfil del investigador (#reportInvestigatorProfile): Criterio Reactividad (Poblamiento) - x-if con p.perfil lo crea solo si hay un investigador elegido en la vista de investigadores; el botón limpia p.investigadorId. -->
+    <div id="reportInvestigatorProfile">
+      <template x-if="p.perfil">
+        <div class="flex flex-wrap items-center gap-4 rounded-2xl border border-slate-200 bg-white p-5">
+          <div class="grid h-12 w-12 place-items-center rounded-xl bg-primary text-lg font-bold text-white" x-text="p.perfil.iniciales"></div>
+          <div class="min-w-0 flex-1"><h3 class="font-bold text-slate-900" x-text="p.perfil.nombre"></h3><p class="mt-1 text-xs text-slate-600" x-text="p.perfil.detalle"></p><p class="mt-2 text-sm font-medium text-slate-700" x-text="p.perfil.mensaje"></p></div>
+          <button type="button" @click="p.investigadorId = ''" class="min-h-10 rounded-lg bg-white px-3 text-xs font-semibold text-primary">Todos los investigadores</button>
+        </div>
+      </template>
+    </div>
+    <!-- Reportes | Métricas del alcance (#reportScopeMetrics): Criterio Reactividad (Poblamiento) - x-for sobre p.resumenAlcance; cambia con la vista y los filtros. -->
+    <div id="reportScopeMetrics" class="grid grid-cols-1 gap-3 sm:grid-cols-2 xl:grid-cols-4">
+      <template x-for="m in p.resumenAlcance" :key="m.clave">
+        <div class="rounded-xl border border-slate-200 bg-white p-4"><p class="text-xs text-slate-500" x-text="m.etiqueta"></p><p class="mt-2 text-2xl font-bold text-slate-900" x-text="m.valor"></p></div>
+      </template>
+    </div>
+    <!-- Reportes | Calidad de publicaciones (#reportQualitySection): Criterio Reactividad (Poblamiento) - x-show="p.metricasHIndex.length" la oculta cuando no aplica; x-for pinta un botón por grupo de H-index que filtra con p.alternarFiltro. -->
+    <section id="reportQualitySection" x-show="p.metricasHIndex.length" class="rounded-2xl border border-slate-200 bg-white p-5" aria-labelledby="reportQualityTitle">
+      <h3 id="reportQualityTitle" class="text-base font-bold text-slate-900">Calidad de publicaciones · H-index</h3>
+      <p id="reportHIndexContext" class="mt-1 text-xs leading-relaxed text-slate-500" aria-live="polite" x-text="p.textoHIndex"></p>
+      <div id="reportHIndexMetrics" class="mt-4 grid gap-3 sm:grid-cols-3" role="group" aria-label="Filtrar publicaciones por H-index">
+        <template x-for="m in p.metricasHIndex" :key="m.clave">
+          <button type="button" @click="p.alternarFiltro({ hIndex: m.clave })" :aria-pressed="m.activo" :aria-label="(m.activo ? 'Quitar filtro: ' : 'Filtrar por: ') + m.etiqueta" class="min-h-11 w-full rounded-lg border border-slate-200 px-3 py-2 text-left text-sm font-semibold text-primary transition-colors hover:bg-slate-50 aria-pressed:border-primary aria-pressed:bg-primary/5" x-text="m.etiqueta"></button>
+        </template>
+      </div>
+      <p class="mt-3 text-xs leading-relaxed text-slate-500">Pulsa una cantidad para filtrar; vuelve a pulsar para quitarla. Un dato sin informar no equivale a cero. El H-index se muestra como información declarada, no como una puntuación.</p>
+    </section>
+    <?!= include('ReportesGrupos'); ?>
+    <div class="grid grid-cols-1 items-start gap-6">
+      <section class="min-w-0 rounded-2xl border border-slate-200 bg-white p-5 shadow-[0_1px_2px_rgb(0_0_0_/_0.03)]"><h3 class="text-base font-bold text-slate-900">Producción por categoría</h3><p class="mt-1 text-xs leading-relaxed text-slate-500">Pulsa una barra para filtrar la producción; vuelve a pulsar para quitar la selección. También puedes usar los botones de la tabla de valores.</p>
+        <!-- Reportes | Gráfico de producción por categoría (#reportsProduction): Criterio Reactividad (Poblamiento) - plantilla común con p.grafico('categorias'); x-effect redibuja Chart.js y la tabla de valores usa x-for. -->
+        <div id="reportsProduction" class="mt-5" x-data="{ get g() { return p.grafico('categorias'); } }"><?!= include('ReportesProduccionGrafico'); ?></div>
+      </section>
+    </div>
+    <details open class="rounded-2xl border border-slate-200 bg-white p-5"><summary class="cursor-pointer text-sm font-semibold text-primary">Ver desglose de revistas, conferencias y proyectos</summary>
+    <div id="reportBreakdownGrid" class="mt-5 grid grid-cols-1 items-start gap-6" :class="p.vista !== 'facultades' ? 'xl:grid-cols-3' : ''">
+      <!-- Reportes | Desglose de revistas (#reportsJournals): Criterio Reactividad (Poblamiento) - x-show lo oculta en la vista de facultades; plantilla común con p.grafico('revistas'). -->
+      <section x-show="p.vista !== 'facultades'" class="min-w-0 rounded-2xl border border-slate-200 bg-white p-5 shadow-[0_1px_2px_rgb(0_0_0_/_0.03)]"><h3 class="text-base font-bold text-slate-900">Artículos en revistas</h3><p class="mt-1 text-xs leading-relaxed text-slate-500">Cuartil e indexación declarados.</p><div id="reportsJournals" class="mt-4" x-data="{ get g() { return p.grafico('revistas'); } }"><?!= include('ReportesProduccionGrafico'); ?></div></section>
+      <!-- Reportes | Desglose de conferencias (#reportsConferences): Criterio Reactividad (Poblamiento) - x-show lo oculta en la vista de facultades; plantilla común con p.grafico('conferencias'). -->
+      <section x-show="p.vista !== 'facultades'" class="min-w-0 rounded-2xl border border-slate-200 bg-white p-5 shadow-[0_1px_2px_rgb(0_0_0_/_0.03)]"><h3 class="text-base font-bold text-slate-900">Publicaciones en conferencias</h3><p class="mt-1 text-xs leading-relaxed text-slate-500">Ranking e indexación declarados.</p><div id="reportsConferences" class="mt-4" x-data="{ get g() { return p.grafico('conferencias'); } }"><?!= include('ReportesProduccionGrafico'); ?></div></section>
+      <!-- Reportes | Desglose de proyectos (#reportsProjects): Criterio Reactividad (Poblamiento) - plantilla común con p.grafico('proyectos'); la nota final sale de g.nota. -->
+      <section class="min-w-0 rounded-2xl border border-slate-200 bg-white p-5 shadow-[0_1px_2px_rgb(0_0_0_/_0.03)]"><h3 class="text-base font-bold text-slate-900">Proyectos por estado</h3><p class="mt-1 text-xs leading-relaxed text-slate-500">Aprobados, en desarrollo, finalizados y otros estados.</p><div id="reportsProjects" class="mt-4" x-data="{ get g() { return p.grafico('proyectos'); } }"><?!= include('ReportesProduccionGrafico'); ?><p class="mt-4 text-xs leading-relaxed text-slate-500" x-text="g.nota"></p></div></section>
+    </div>
+    </details>
+    <!-- Reportes | Participación en eventos (#reportEventsSection): Criterio Reactividad (Poblamiento) - x-show solo en la vista de investigadores; x-for sobre p.eventos, cada tarjeta filtra por rol con p.alternarFiltro. -->
+    <section id="reportEventsSection" x-show="p.vista === 'investigadores'" class="rounded-2xl border border-slate-200 bg-white p-5"><h3 class="text-base font-bold text-slate-900">Participación en eventos académicos</h3><p class="mt-1 text-xs text-slate-500">Selecciona un rol para filtrar sus participaciones. Pulsa de nuevo para quitarlo.</p>
+      <div id="reportEvents" class="mt-4 grid gap-3 sm:grid-cols-3">
+        <template x-for="e in p.eventos" :key="e.id">
+          <button type="button" @click="p.alternarFiltro(e.filtro)" :aria-pressed="p.filtroActivo(e.filtro)" :aria-label="(p.filtroActivo(e.filtro) ? 'Quitar filtro: ' : 'Filtrar por: ') + e.texto" class="min-h-11 rounded-lg border border-slate-200 p-4 text-left text-sm font-semibold text-primary transition-colors hover:bg-slate-50 aria-pressed:border-primary aria-pressed:bg-primary/5" x-text="e.texto"></button>
+        </template>
+      </div>
+    </section>
+    <!-- Reportes | Comparación de conteos (#reportComparison): Criterio Reactividad (Poblamiento) - x-show solo en la vista de investigadores; plantilla común con p.grafico('comparacion'); x-effect redibuja Chart.js y App.graficos destruye la instancia anterior. -->
+    <details x-show="p.vista === 'investigadores'" class="rounded-2xl border border-slate-200 bg-white p-5"><summary class="cursor-pointer text-sm font-semibold text-primary">Ver comparación de conteos</summary>
+      <div x-data="{ get g() { return p.grafico('comparacion'); } }">
+        <div class="mt-4 flex flex-wrap items-center justify-between gap-2"><h3 id="reportComparisonTitle" class="text-base font-bold text-slate-900" x-text="g.titulo"></h3></div>
+        <p id="reportComparisonNote" class="mt-1 text-xs text-slate-500" x-text="g.nota"></p>
+        <div id="reportComparison" class="mt-4"><?!= include('ReportesProduccionGrafico'); ?><p x-show="g.vacio" class="py-6 text-sm text-slate-500">No hay registros para comparar.</p></div>
+      </div>
+    </details>
+    <!-- Reportes | Registros del reporte (#reportRecords): Criterio Reactividad (Poblamiento) - x-for sobre p.filasRegistros (8 por página); se actualiza con cualquier filtro o cambio de página. -->
+    <section id="reportRecordsSection" class="rounded-2xl border border-slate-200 bg-white p-5"><div class="flex flex-wrap items-start justify-between gap-3"><div><h3 class="text-base font-bold text-slate-900">Registros del reporte</h3><p class="mt-1 text-xs text-slate-500">Los títulos, responsables y estados que sustentan los gráficos.</p></div><span id="reportRecordCount" class="inline-flex rounded-full bg-slate-100 px-3 py-1 text-xs font-semibold text-slate-600" x-text="p.registrosFiltrados.length + ' registros'"></span></div>
+      <div id="reportRecords" class="mt-4">
+        <div x-show="p.filasRegistros.length" class="overflow-x-auto"><table class="w-full text-left text-xs [&_th]:px-3 [&_th]:py-3 [&_td]:px-3 [&_td]:py-3 [&_td]:border-b [&_td]:border-slate-100 [&_td]:align-top"><thead class="bg-slate-50 text-slate-500"><tr><th>Registro y categoría</th><th>Investigadores</th><th>Estado</th><th>Indexación / clasificación</th></tr></thead>
+          <tbody>
+            <template x-for="reg in p.filasRegistros" :key="reg.id">
+              <tr>
+                <td class="min-w-[220px]"><p class="font-semibold text-slate-900" x-text="reg.titulo"></p><p class="mt-1 text-slate-500" x-text="reg.categoria"></p></td>
+                <td class="min-w-[150px]"><template x-for="(nombre, i) in reg.responsables" :key="i"><p class="py-1 text-slate-700" x-text="nombre"></p></template></td>
+                <td class="whitespace-nowrap" x-text="reg.estado"></td>
+                <td class="min-w-[160px]">
+                  <template x-if="reg.publicacion"><div><p x-text="reg.indexacion"></p><p x-text="reg.clasificacion"></p><p class="text-slate-500" x-text="reg.hIndex"></p></div></template>
+                  <span x-show="!reg.publicacion" x-text="reg.otro"></span>
+                </td>
+              </tr>
+            </template>
+          </tbody></table></div>
+        <div x-show="!p.filasRegistros.length" class="rounded-xl border border-dashed border-slate-300 p-6 text-center text-sm text-slate-500">No hay registros que coincidan con estos filtros. Restablece los filtros para ampliar la consulta.</div>
+      </div>
+      <!-- Reportes | Paginación de registros (#reportRecordsPagination): Criterio Reactividad (Poblamiento) - botones @click con p.irAPaginaRegistros; :disabled en los extremos; x-show solo con más de una página. -->
+      <div id="reportRecordsPagination" class="mt-4 flex flex-wrap items-center justify-between gap-3">
+        <p class="text-xs text-slate-500" x-text="p.textoRangoRegistros"></p>
+        <div x-show="p.totalPaginasRegistros > 1" class="flex gap-2">
+          <button type="button" @click="p.irAPaginaRegistros(p.paginaActualRegistros - 1)" :disabled="p.paginaActualRegistros <= 1" aria-label="Página anterior de registros" class="app-pagination-button">Anterior</button>
+          <span class="self-center text-xs" x-text="p.paginaActualRegistros + ' / ' + p.totalPaginasRegistros"></span>
+          <button type="button" @click="p.irAPaginaRegistros(p.paginaActualRegistros + 1)" :disabled="p.paginaActualRegistros >= p.totalPaginasRegistros" aria-label="Página siguiente de registros" class="app-pagination-button">Siguiente</button>
+        </div>
+      </div>
+    </section>
+
+    </div>

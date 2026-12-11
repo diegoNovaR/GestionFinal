@@ -1,0 +1,98 @@
+<aside
+  id="desktopSidebar"
+  :class="estado.colapsada ? 'sidebar-collapsed w-20' : 'w-64'"
+  class="desktop-sidebar sidebar-transition relative hidden h-full shrink-0 flex-col border-r border-slate-200 bg-white text-slate-600 md:flex"
+>
+  <button
+    id="collapseButton"
+    type="button"
+    @click="alternarBarra()"
+    :aria-label="estado.colapsada ? 'Expandir barra lateral' : 'Colapsar barra lateral'"
+    :aria-expanded="!estado.colapsada"
+    class="collapse-button absolute -right-3.5 top-5 z-20 hidden h-7 w-7 items-center justify-center rounded-full border-2 border-slate-50 bg-primary text-white shadow-sm hover:bg-primary-700"
+    aria-label="Colapsar barra lateral"
+  >
+    <i data-lucide="chevron-left" class="h-4 w-4"></i>
+  </button>
+  <div class="sidebar-header flex h-16 shrink-0 items-center border-b border-slate-200 px-4">
+    <div class="flex min-w-0 items-center font-bold text-sm tracking-tight text-slate-900">
+      <div class="flex h-9 w-9 shrink-0 items-center justify-center">
+        <i data-lucide="microscope" class="h-5 w-5 text-primary"></i>
+      </div>
+      <span class="brand-label label-transition ml-1.5 max-w-xs whitespace-nowrap">
+        Sistema de <span class="text-primary">Investigación</span>
+      </span>
+    </div>
+  </div>
+  <nav id="desktopNav" aria-label="Navegación principal" class="flex-1 space-y-1.5 overflow-y-auto px-3.5 py-5">
+    <!-- Accesos de navegación de la barra lateral. -->
+    <template x-for="modulo in modulos" :key="modulo[0]">
+      <div class="nav-item group relative flex w-full">
+        <button
+          type="button"
+          @click="ir(modulo[0])"
+          :data-module="modulo[0]"
+          :aria-label="modulo[3]"
+          :aria-current="estado.modulo === modulo[0] ? 'page' : null"
+          :class="estado.modulo === modulo[0] ? 'bg-primary text-white shadow-sm' : 'text-slate-800 hover:bg-slate-100'"
+          class="nav-button flex h-11 w-full items-center overflow-hidden rounded-xl text-left text-[15px] font-medium transition-colors"
+        >
+          <span class="flex h-11 w-11 shrink-0 items-center justify-center">
+            <i :data-lucide="modulo[2]" class="h-5 w-5" aria-hidden="true"></i>
+          </span>
+          <span class="sidebar-label label-transition ml-1.5 max-w-45 whitespace-nowrap" x-text="modulo[1]"></span>
+        </button>
+      </div>
+    </template>
+  </nav>
+</aside>
+<script>
+var App = window.App || (window.App = {});
+
+/** Lista de módulos de la aplicación con clave, etiqueta, icono y descripción. */
+App.modulos = [
+  ['actividades', 'Actividades', 'clipboard-check', 'Actividades de seguimiento'],
+  ['reportes', 'Reportes', 'bar-chart-3', 'Reportes'],
+  ['plantillas', 'Plantillas', 'layout-template', 'Plantillas de seguimiento'],
+  ['configuracion', 'Configuración', 'settings', 'Configuración']
+];
+
+document.addEventListener('alpine:init', function () {
+  /**
+   * Componente reactivo de navegación principal y estado de la barra lateral.
+   * @returns {Object} Componente de navegación Alpine.
+   */
+  Alpine.data('navegacion', function () {
+    return {
+      estado: App.estado,
+      modulos: App.modulos,
+      get tituloVista() {
+        var mod = this.modulos.find(item => item[0] === this.estado.modulo);
+        return mod ? mod[3] : 'Actividades de seguimiento';
+      },
+      init() {
+        if (!this.modulos.some(item => item[0] === this.estado.modulo)) this.estado.modulo = 'actividades';
+        this.$nextTick(App.iconos);
+      },
+      /**
+       * Cambia el módulo activo, persiste la preferencia y ejecuta su carga reactiva.
+       * @param {string} modulo Clave del módulo a mostrar.
+       */
+      ir(modulo) {
+        if (!this.modulos.some(item => item[0] === modulo)) return;
+        this.estado.modulo = modulo;
+        App.guardarPreferencia('active_module', modulo);
+        App.cargarModulo(modulo);
+        this.$nextTick(App.iconos);
+      },
+      /**
+       * Alterna entre barra lateral expandida y colapsada y persiste la preferencia.
+       */
+      alternarBarra() {
+        this.estado.colapsada = !this.estado.colapsada;
+        App.guardarPreferencia('sidebar_collapsed', String(this.estado.colapsada));
+      }
+    };
+  });
+});
+</script>

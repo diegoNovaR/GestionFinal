@@ -1,0 +1,540 @@
+<!DOCTYPE html>
+<html lang="es">
+  <head>
+    <base target="_top">
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
+    <title>Configuración de inicio</title>
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap" rel="stylesheet">
+    <script src="https://cdn.tailwindcss.com"></script>
+    <script>tailwind.config = { theme: { extend: { colors: { primary: { DEFAULT: '#011fa4', 700: '#011985' } }, fontFamily: { sans: ['Inter', 'ui-sans-serif', 'system-ui', 'sans-serif'] } } } };</script>
+    <!-- Instancia | Contexto inicial (script): Criterio Reactividad (Poblamiento) - Variables de plantilla inyectadas por doGet (motivo de la redirección, instancia recibida, faltantes y URL base) que el store configInstancia lee al iniciar; los < se escapan para evitar cierres de script. -->
+    <script>
+      var CONFIG_INICIAL = {
+        motivo: <?!= JSON.stringify(motivo || '').replace(/</g, '\\u003c') ?>,
+        instancia: <?!= JSON.stringify(instancia || '').replace(/</g, '\\u003c') ?>,
+        faltantes: <?!= JSON.stringify(faltantes || []).replace(/</g, '\\u003c') ?>,
+        urlApp: <?!= JSON.stringify(urlApp || '').replace(/</g, '\\u003c') ?>
+      };
+    </script>
+    <?!= include('Styles'); ?>
+    <style>[x-cloak] { display: none !important; }</style>
+    <script defer src="https://cdn.jsdelivr.net/npm/alpinejs@3.15.8/dist/cdn.min.js"></script>
+  </head>
+  <body x-data="vistaConfigInstancia" x-cloak class="min-h-screen bg-slate-50 font-sans text-slate-900">
+    <!-- Instancia | Anuncio para lectores de pantalla (#configLive): Criterio Reactividad (Loading) - Región aria-live="polite" cuyo texto x-text="cfg.anuncio" cambia al crear, validar o generar y al terminar cada operación. -->
+    <div id="configLive" class="sr-only" aria-live="polite" role="status" x-text="cfg.anuncio"></div>
+
+    <main class="mx-auto w-full max-w-4xl px-4 py-8 pb-16 sm:px-6 lg:py-12">
+      <!-- Instancia | Encabezado (#configHeader): Criterio Navegación - Página raíz mostrada por doGet cuando no hay instancia válida; no usa sidebar y la redirección a la aplicación se hace con window.top.location.href. -->
+      <header id="configHeader" class="mb-6">
+        <span class="ui-badge ui-badge--primary">Sistema de Investigación</span>
+        <h1 class="mt-3 font-extrabold text-2xl tracking-tight text-slate-900 sm:text-3xl">Configuración de inicio</h1>
+        <p class="mt-1 max-w-2xl text-sm text-slate-600">
+          El sistema trabaja sobre una <strong class="font-semibold">instancia</strong>: una carpeta de Google Drive que reúne las plantillas, la configuración y los registros. Crea una nueva o abre una existente para continuar.
+        </p>
+      </header>
+
+      <!-- Instancia | Aviso del Motivo (#configMotivo): Criterio Reactividad (Poblamiento) - Mensaje en español según el motivo devuelto por el servidor, visible con x-show="cfg.mensajeMotivo" y redactado por x-text="cfg.mensajeMotivo". -->
+      <div
+        id="configMotivo"
+        x-show="cfg.mensajeMotivo"
+        role="status"
+        class="mb-6 rounded-xl border border-amber-200 bg-amber-50 p-4 text-sm text-amber-900"
+      >
+        <p x-text="cfg.mensajeMotivo"></p>
+      </div>
+
+      <!-- Instancia | Error del Servidor (#configError): Criterio Reactividad (Loading y Recuperación) - Mensaje no técnico con role="alert" visible con x-show="cfg.error" y botón Reintentar @click="cfg.reintentar()" deshabilitado con :disabled="cfg.ocupado" mientras se repite la operación. -->
+      <div id="configError" x-show="cfg.error" role="alert" class="mb-6 rounded-xl border border-red-200 bg-red-50 p-4 text-sm text-red-800">
+        <p x-text="cfg.error"></p>
+        <button
+          id="configRetry"
+          type="button"
+          @click="cfg.reintentar()"
+          :disabled="cfg.ocupado"
+          class="mt-2 min-h-10 rounded-md font-semibold underline focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-red-700 disabled:opacity-50"
+        >Reintentar</button>
+      </div>
+
+      <div class="grid gap-6 md:grid-cols-2">
+        <!-- Instancia | Tarjeta Crear Instancia (#configCrear): Criterio Reactividad (Loading) - Formulario con x-model="cfg.nombre", validación en vivo (obligatorio, máximo 80) mostrada con x-show="cfg.errorNombre" y botón "Crear instancia" con :disabled="cfg.ocupado" y texto "Creando…" mientras cfg.creando es true. -->
+        <section id="configCrear" class="rounded-2xl border border-slate-200 bg-white shadow-sm" aria-labelledby="crearTitulo">
+          <form class="flex h-full flex-col gap-4 p-5 sm:p-6" @submit.prevent="cfg.crear()" novalidate>
+            <div>
+              <h2 id="crearTitulo" class="font-bold text-base text-slate-900 sm:text-lg">Crear nueva instancia</h2>
+              <p class="mt-1 text-xs leading-relaxed text-slate-600 sm:text-sm">
+                Se crea la carpeta <span class="font-medium">Instancia - &lt;nombre&gt;</span> en tu Drive con la subcarpeta Plantillas y las hojas de configuración, registro de actividades e investigadores.
+              </p>
+            </div>
+            <div>
+              <label for="instanciaNombre" class="mb-1.5 block text-sm font-medium text-slate-800">
+                Nombre de la instancia <span class="text-red-500" aria-hidden="true">*</span>
+              </label>
+              <input
+                id="instanciaNombre"
+                type="text"
+                x-model="cfg.nombre"
+                @input="cfg.nombreTocado = true"
+                @blur="cfg.nombreTocado = true"
+                :disabled="cfg.ocupado"
+                :aria-invalid="cfg.errorNombre ? 'true' : 'false'"
+                aria-describedby="instanciaNombreError instanciaNombreContador"
+                autocomplete="off"
+                placeholder="Ejemplo: Investigación 2026"
+                class="app-field flex h-11 w-full rounded-lg bg-white px-3.5 py-2 text-sm outline-none ring-1 ring-slate-300 ring-inset focus:ring-2 focus:ring-primary disabled:bg-slate-50 disabled:text-slate-500"
+                :class="cfg.errorNombre ? 'has-error' : ''"
+              />
+              <p id="instanciaNombreError" x-show="cfg.errorNombre" x-text="cfg.errorNombre" role="alert" class="app-field-error"></p>
+              <p id="instanciaNombreContador" class="mt-1.5 text-right text-xs font-medium text-slate-500">
+                <span x-text="cfg.nombre.trim().length">0</span> / 80
+              </p>
+            </div>
+            <button
+              id="instanciaCrearBoton"
+              type="submit"
+              :disabled="cfg.ocupado"
+              class="pressable-link mt-auto inline-flex min-h-11 items-center justify-center gap-2 rounded-lg bg-primary px-5 text-sm font-semibold text-white shadow-sm hover:bg-primary-700 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary disabled:cursor-wait disabled:opacity-70"
+            >
+              <svg x-show="cfg.creando" class="h-4 w-4 animate-spin" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21 12a9 9 0 1 1-6.219-8.56"></path></svg>
+              <span x-text="cfg.creando ? 'Creando…' : 'Crear instancia'">Crear instancia</span>
+            </button>
+          </form>
+        </section>
+
+        <!-- Instancia | Tarjeta Abrir Instancia Existente (#configAbrir): Criterio Reactividad (Loading) - Formulario con x-model="cfg.entrada" para pegar la URL o el ID de la carpeta, error de campo con x-show="cfg.errorEntrada" y botón "Validar y abrir" con :disabled="cfg.ocupado" y texto "Validando…" mientras cfg.validando es true. -->
+        <section id="configAbrir" class="rounded-2xl border border-slate-200 bg-white shadow-sm" aria-labelledby="abrirTitulo">
+          <form class="flex h-full flex-col gap-4 p-5 sm:p-6" @submit.prevent="cfg.validarYAbrir()" novalidate>
+            <div>
+              <h2 id="abrirTitulo" class="font-bold text-base text-slate-900 sm:text-lg">Abrir instancia existente</h2>
+              <p class="mt-1 text-xs leading-relaxed text-slate-600 sm:text-sm">
+                Pega el enlace de la carpeta de Drive o su ID. Si le faltan elementos, podrás generar la estructura base.
+              </p>
+            </div>
+            <div>
+              <label for="instanciaEntrada" class="mb-1.5 block text-sm font-medium text-slate-800">
+                URL o ID de la carpeta <span class="text-red-500" aria-hidden="true">*</span>
+              </label>
+              <input
+                id="instanciaEntrada"
+                type="text"
+                x-model="cfg.entrada"
+                @input="cfg.entradaTocada = true"
+                @blur="cfg.entradaTocada = true"
+                :disabled="cfg.ocupado"
+                :aria-invalid="cfg.errorEntrada ? 'true' : 'false'"
+                aria-describedby="instanciaEntradaError"
+                autocomplete="off"
+                spellcheck="false"
+                placeholder="https://drive.google.com/drive/folders/…"
+                class="app-field flex h-11 w-full rounded-lg bg-white px-3.5 py-2 text-sm outline-none ring-1 ring-slate-300 ring-inset focus:ring-2 focus:ring-primary disabled:bg-slate-50 disabled:text-slate-500"
+                :class="cfg.errorEntrada ? 'has-error' : ''"
+              />
+              <p id="instanciaEntradaError" x-show="cfg.errorEntrada" x-text="cfg.errorEntrada" role="alert" class="app-field-error"></p>
+            </div>
+            <button
+              id="instanciaValidarBoton"
+              type="submit"
+              :disabled="cfg.ocupado"
+              class="pressable-link mt-auto inline-flex min-h-11 items-center justify-center gap-2 rounded-lg border border-primary bg-white px-5 text-sm font-semibold text-primary shadow-sm hover:bg-slate-50 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary disabled:cursor-wait disabled:opacity-70"
+            >
+              <svg x-show="cfg.validando" class="h-4 w-4 animate-spin" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21 12a9 9 0 1 1-6.219-8.56"></path></svg>
+              <span x-text="cfg.validando ? 'Validando…' : 'Validar y abrir'">Validar y abrir</span>
+            </button>
+          </form>
+        </section>
+      </div>
+
+      <!-- Instancia | Panel de Validación Incompleta (#configFaltantes): Criterio Reactividad (Poblamiento) - Visible con x-show="cfg.requiereGenerar"; lista los elementos que faltan con x-for="faltante in cfg.validacion.faltantes" y x-text="faltante.etiqueta", y botón "Generar estructura base" con :disabled="cfg.ocupado" y texto "Generando…" mientras cfg.generando es true. Al terminar se revalida la carpeta. -->
+      <section id="configFaltantes" x-show="cfg.requiereGenerar" class="mt-6 rounded-2xl border border-slate-200 bg-white p-5 shadow-sm sm:p-6" aria-labelledby="faltantesTitulo">
+        <h2 id="faltantesTitulo" class="font-bold text-base text-slate-900 sm:text-lg">Faltan elementos en la carpeta</h2>
+        <p class="mt-1 text-sm text-slate-600">Estos elementos no se encontraron. Al generar la estructura base solo se crea lo que falta; no se borra ni se duplica nada.</p>
+        <ul class="mt-4 space-y-2" aria-label="Elementos faltantes">
+          <template x-for="faltante in (cfg.validacion ? cfg.validacion.faltantes : [])" :key="faltante.clave">
+            <li class="flex items-center gap-2 text-sm text-slate-800">
+              <span class="ui-badge ui-badge--warning ui-badge--compact">Falta</span>
+              <span x-text="faltante.etiqueta"></span>
+            </li>
+          </template>
+        </ul>
+        <button
+          id="instanciaGenerarBoton"
+          type="button"
+          @click="cfg.generar()"
+          :disabled="cfg.ocupado"
+          class="pressable-link mt-5 inline-flex min-h-11 items-center justify-center gap-2 rounded-lg bg-primary px-5 text-sm font-semibold text-white shadow-sm hover:bg-primary-700 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary disabled:cursor-wait disabled:opacity-70"
+        >
+          <svg x-show="cfg.generando" class="h-4 w-4 animate-spin" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21 12a9 9 0 1 1-6.219-8.56"></path></svg>
+          <span x-text="cfg.generando ? 'Generando…' : 'Generar estructura base'">Generar estructura base</span>
+        </button>
+      </section>
+
+      <!-- Instancia | Panel de Éxito (#configExito): Criterio Reactividad (Poblamiento) - Visible con x-show="cfg.resultado"; muestra el nombre (x-text), el enlace a la carpeta (:href), los elementos creados y las advertencias con x-for, la URL de la aplicación con botón Copiar (@click="cfg.copiar($refs.campoUrl)") y botón Abrir aplicación (@click="cfg.abrir()"). -->
+      <section id="configExito" x-show="cfg.resultado" class="mt-6 rounded-2xl border border-emerald-200 bg-white p-5 shadow-sm sm:p-6" aria-labelledby="exitoTitulo">
+        <div class="flex flex-wrap items-center justify-between gap-2">
+          <h2 id="exitoTitulo" class="font-bold text-base text-slate-900 sm:text-lg">Instancia lista</h2>
+          <span class="ui-badge ui-badge--success">Estructura verificada</span>
+        </div>
+        <dl class="mt-4 space-y-3 text-sm">
+          <div>
+            <dt class="font-medium text-slate-500">Nombre</dt>
+            <dd class="font-semibold text-slate-900" x-text="cfg.resultado ? cfg.resultado.nombre : ''"></dd>
+          </div>
+          <div>
+            <dt class="font-medium text-slate-500">Carpeta en Google Drive</dt>
+            <dd>
+              <a
+                :href="cfg.resultado ? cfg.urlDrive(cfg.resultado.url) : '#'"
+                target="_blank"
+                rel="noopener noreferrer"
+                class="font-semibold text-primary hover:underline focus-visible:outline focus-visible:outline-2 focus-visible:outline-primary"
+              >Abrir carpeta en Drive</a>
+            </dd>
+          </div>
+        </dl>
+
+        <div x-show="cfg.resultado && cfg.resultado.creados.length" class="mt-4">
+          <p class="text-sm font-medium text-slate-500">Elementos creados</p>
+          <ul class="mt-1 list-inside list-disc text-sm text-slate-800">
+            <template x-for="elemento in (cfg.resultado ? cfg.resultado.creados : [])" :key="elemento">
+              <li x-text="elemento"></li>
+            </template>
+          </ul>
+        </div>
+
+        <div x-show="cfg.resultado && cfg.resultado.advertencias.length" class="mt-4 rounded-lg border border-amber-200 bg-amber-50 p-3 text-sm text-amber-900" role="status">
+          <p class="font-semibold">Advertencias</p>
+          <ul class="mt-1 list-inside list-disc">
+            <template x-for="aviso in (cfg.resultado ? cfg.resultado.advertencias : [])" :key="aviso">
+              <li x-text="aviso"></li>
+            </template>
+          </ul>
+        </div>
+
+        <div class="mt-5">
+          <label for="instanciaUrlApp" class="mb-1.5 block text-sm font-medium text-slate-800">URL de la aplicación</label>
+          <div class="flex flex-col gap-2 sm:flex-row">
+            <input
+              id="instanciaUrlApp"
+              x-ref="campoUrl"
+              type="text"
+              readonly
+              :value="cfg.resultado ? cfg.resultado.urlApp : ''"
+              @focus="$event.target.select()"
+              class="app-field flex h-11 w-full min-w-0 rounded-lg bg-slate-50 px-3.5 py-2 text-sm text-slate-700 outline-none ring-1 ring-slate-300 ring-inset focus:ring-2 focus:ring-primary"
+            />
+            <button
+              id="instanciaCopiarBoton"
+              type="button"
+              @click="cfg.copiar($refs.campoUrl)"
+              class="pressable-link inline-flex min-h-11 shrink-0 items-center justify-center rounded-lg border border-slate-300 bg-white px-4 text-sm font-semibold text-slate-800 shadow-sm hover:bg-slate-50 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary"
+              x-text="cfg.copiado ? 'Copiado' : 'Copiar'"
+            >Copiar</button>
+          </div>
+        </div>
+
+        <button
+          id="instanciaAbrirBoton"
+          type="button"
+          @click="cfg.abrir()"
+          class="pressable-link mt-5 inline-flex min-h-11 w-full items-center justify-center rounded-lg bg-primary px-5 text-sm font-semibold text-white shadow-sm hover:bg-primary-700 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary sm:w-auto"
+        >Abrir aplicación</button>
+      </section>
+    </main>
+
+<script>
+var ConfigInstancia = window.ConfigInstancia || (window.ConfigInstancia = {});
+
+/** Mensajes en español según el motivo por el que no se pudo abrir una instancia. */
+ConfigInstancia.mensajes = {
+  'sin-instancia': 'Aún no hay una instancia seleccionada. Crea una nueva o abre una existente para continuar.',
+  'formato-invalido': 'El valor indicado no es una URL ni un ID válido de una carpeta de Google Drive.',
+  'no-encontrada': 'La carpeta no existe o no tienes acceso a ella.',
+  'en-papelera': 'La carpeta está en la papelera de Drive. Restáurala o elige otra.',
+  'incompleta': 'La carpeta no tiene todo lo que necesita el sistema. Puedes generar la estructura base.',
+  'firma-invalida': 'La carpeta contiene una hoja «Configuracion» que no pertenece a este sistema. Elige otra carpeta.'
+};
+
+/**
+ * Invoca una función del servidor. Si no existe google.script (prueba en navegador sin Apps Script)
+ * responde con datos simulados.
+ * @param {string} nombre Nombre de la función de Apps Script.
+ * @param {...*} argumentos Argumentos de la función.
+ * @returns {Promise<*>} Promesa con la respuesta.
+ */
+ConfigInstancia.servidor = function (nombre) {
+  var argumentos = Array.prototype.slice.call(arguments, 1);
+  return new Promise(function (resolver, rechazar) {
+    if (typeof google === 'undefined' || !google.script || !google.script.run) {
+      setTimeout(function () { resolver(ConfigInstancia.simular(nombre, argumentos)); }, 700);
+      return;
+    }
+    var ejecutor = google.script.run.withSuccessHandler(resolver).withFailureHandler(rechazar);
+    ejecutor[nombre].apply(ejecutor, argumentos);
+  });
+};
+
+/** Estado de la simulación local: IDs que ya tienen estructura generada. */
+ConfigInstancia.simulados = {};
+
+/**
+ * Genera respuestas simuladas del servidor para probar la vista en un navegador.
+ * @param {string} nombre Función solicitada.
+ * @param {Array<*>} argumentos Argumentos recibidos.
+ * @returns {Object} Respuesta simulada con la misma forma que la del servidor.
+ */
+ConfigInstancia.simular = function (nombre, argumentos) {
+  var url = function (id) { return 'https://drive.google.com/drive/folders/' + id; };
+  if (nombre === 'crearInstancia') {
+    return { id: 'SIMULADA1234567890', nombre: argumentos[0], url: url('SIMULADA1234567890'), urlApp: '?instancia=SIMULADA1234567890', creados: ['Carpeta «Instancia - ' + argumentos[0] + '»', 'Subcarpeta «Plantillas»'], advertencias: [] };
+  }
+  if (nombre === 'generarEstructuraBase') {
+    ConfigInstancia.simulados[argumentos[0]] = true;
+    return { id: argumentos[0], creados: ['Subcarpeta «Plantillas»', 'Hoja de cálculo «Configuracion»'], faltantes: [], advertencias: [] };
+  }
+  var entrada = String(argumentos[0] || '').trim();
+  var id = (entrada.match(/\/folders\/([A-Za-z0-9_-]+)/) || [])[1] || entrada;
+  if (!entrada) return { valida: false, motivo: 'sin-instancia', id: '', nombre: '', faltantes: [], advertencias: [] };
+  if (!/^[A-Za-z0-9_-]{10,}$/.test(id)) return { valida: false, motivo: 'formato-invalido', id: '', nombre: '', faltantes: [], advertencias: [] };
+  if (ConfigInstancia.simulados[id]) return { valida: true, motivo: '', id: id, nombre: 'Instancia simulada', faltantes: [], advertencias: [] };
+  return { valida: false, motivo: 'incompleta', id: id, nombre: '', advertencias: [], faltantes: [
+    { clave: 'plantillas', etiqueta: 'Subcarpeta «Plantillas»' },
+    { clave: 'configuracion', etiqueta: 'Hoja de cálculo «Configuracion»' }
+  ] };
+};
+
+/**
+ * Crea el store reactivo de la vista de configuración de instancia.
+ * @returns {Object} Store con estados (creando, validando, generando, error, resultado, nombre, entrada) y acciones.
+ */
+ConfigInstancia.crearEstado = function () {
+  var inicial = window.CONFIG_INICIAL || {};
+  return {
+    nombre: '',
+    entrada: '',
+    motivo: inicial.motivo || '',
+    urlApp: inicial.urlApp || '',
+    creando: false,
+    validando: false,
+    generando: false,
+    error: '',
+    accionFallida: '',
+    resultado: null,
+    validacion: null,
+    nombreTocado: false,
+    entradaTocada: false,
+    copiado: false,
+    get ocupado() { return this.creando || this.validando || this.generando; },
+    get errorNombre() {
+      if (!this.nombreTocado) return '';
+      var longitud = this.nombre.trim().length;
+      if (!longitud) return 'Ingresa un nombre para la instancia.';
+      if (longitud > 80) return 'El nombre no puede superar los 80 caracteres.';
+      return '';
+    },
+    get errorEntrada() {
+      if (!this.entradaTocada) return '';
+      return this.entrada.trim() ? '' : 'Pega la URL o el ID de la carpeta de Drive.';
+    },
+    get mensajeMotivo() { return this.resultado ? '' : (ConfigInstancia.mensajes[this.motivo] || ''); },
+    get requiereGenerar() {
+      return !this.resultado && Boolean(this.validacion) && this.validacion.motivo === 'incompleta';
+    },
+    get anuncio() {
+      if (this.creando) return 'Creando la instancia. Espera un momento.';
+      if (this.validando) return 'Validando la carpeta.';
+      if (this.generando) return 'Generando la estructura base.';
+      if (this.error) return this.error;
+      if (this.resultado) return 'Instancia lista para abrir.';
+      return '';
+    },
+    /**
+     * Prepara el estado inicial con los datos de la redirección que envió el servidor.
+     */
+    iniciar() {
+      if (inicial.instancia) {
+        this.entrada = inicial.instancia;
+        if (inicial.motivo === 'incompleta') {
+          this.validacion = { valida: false, motivo: 'incompleta', id: inicial.instancia, faltantes: inicial.faltantes || [], advertencias: [] };
+        }
+      }
+    },
+    /**
+     * Valida y devuelve solo URLs seguras de Google Drive.
+     * @param {string} valor URL a comprobar.
+     * @returns {string} URL permitida o '#'.
+     */
+    urlDrive(valor) {
+      var texto = String(valor || '').trim();
+      return /^https:\/\/(drive|docs)\.google\.com\//i.test(texto) ? texto : '#';
+    },
+    /**
+     * Limpia mensajes y resultados previos antes de iniciar una operación.
+     * @param {string} accion Nombre de la acción que se inicia.
+     */
+    comenzar(accion) {
+      this.error = '';
+      this.accionFallida = '';
+      this.resultado = null;
+      this.copiado = false;
+      if (accion !== 'generar') this.validacion = null;
+    },
+    /**
+     * Registra el fallo de una operación para mostrarlo y poder reintentarla.
+     * @param {string} accion Acción que falló.
+     * @param {string} mensaje Mensaje no técnico para el usuario.
+     * @param {*} detalle Error original (solo se registra en consola).
+     */
+    fallar(accion, mensaje, detalle) {
+      console.error(detalle);
+      this.accionFallida = accion;
+      this.error = mensaje;
+    },
+    /**
+     * Muestra el panel de éxito con los datos de una instancia lista.
+     * @param {Object} datos Datos de la instancia (id, nombre, url, urlApp, creados, advertencias).
+     */
+    mostrarExito(datos) {
+      this.resultado = {
+        id: datos.id,
+        nombre: datos.nombre || '',
+        url: datos.url,
+        urlApp: datos.urlApp,
+        creados: datos.creados || [],
+        advertencias: datos.advertencias || []
+      };
+      this.motivo = '';
+      this.validacion = null;
+    },
+    /**
+     * Aplica el resultado de validarInstancia: éxito si es válida, o aviso del motivo.
+     * @param {Object} validacion Respuesta de validarInstancia.
+     * @param {Array<string>} creados Elementos creados en esta sesión.
+     * @param {Array<string>} advertencias Advertencias a mostrar.
+     */
+    aplicarValidacion(validacion, creados, advertencias) {
+      if (!validacion || typeof validacion.valida !== 'boolean') throw new Error('Respuesta de validación no válida.');
+      if (validacion.valida) {
+        this.mostrarExito({
+          id: validacion.id,
+          nombre: validacion.nombre,
+          url: 'https://drive.google.com/drive/folders/' + validacion.id,
+          urlApp: this.urlApp + '?instancia=' + encodeURIComponent(validacion.id),
+          creados: creados,
+          advertencias: advertencias
+        });
+        return;
+      }
+      this.validacion = validacion;
+      this.motivo = validacion.motivo;
+    },
+    /**
+     * Crea una instancia nueva con el nombre ingresado.
+     */
+    async crear() {
+      this.nombreTocado = true;
+      if (this.errorNombre || this.ocupado) return;
+      this.comenzar('crear');
+      this.motivo = '';
+      this.creando = true;
+      try {
+        var datos = await ConfigInstancia.servidor('crearInstancia', this.nombre.trim());
+        if (!datos || !datos.id) throw new Error('Respuesta de creación no válida.');
+        this.mostrarExito(datos);
+      } catch (error) {
+        this.fallar('crear', 'No se pudo crear la instancia. Revisa tu conexión e inténtalo de nuevo.', error);
+      } finally {
+        this.creando = false;
+      }
+    },
+    /**
+     * Valida la carpeta indicada y, si es una instancia completa, ofrece abrirla.
+     */
+    async validarYAbrir() {
+      this.entradaTocada = true;
+      if (this.errorEntrada || this.ocupado) return;
+      this.comenzar('validar');
+      this.validando = true;
+      try {
+        var validacion = await ConfigInstancia.servidor('validarInstancia', this.entrada.trim());
+        this.aplicarValidacion(validacion, [], validacion && validacion.advertencias);
+      } catch (error) {
+        this.fallar('validar', 'No se pudo validar la carpeta. Inténtalo de nuevo.', error);
+      } finally {
+        this.validando = false;
+      }
+    },
+    /**
+     * Genera la estructura base de la carpeta incompleta y vuelve a validarla.
+     */
+    async generar() {
+      if (!this.requiereGenerar || this.ocupado) return;
+      var id = this.validacion.id;
+      this.comenzar('generar');
+      this.generando = true;
+      try {
+        var generado = await ConfigInstancia.servidor('generarEstructuraBase', id, '');
+        var validacion = await ConfigInstancia.servidor('validarInstancia', id);
+        this.aplicarValidacion(validacion, (generado && generado.creados) || [], (generado && generado.advertencias) || []);
+      } catch (error) {
+        this.fallar('generar', 'No se pudo generar la estructura base. Inténtalo de nuevo.', error);
+      } finally {
+        this.generando = false;
+      }
+    },
+    /**
+     * Repite la última operación que falló.
+     */
+    reintentar() {
+      if (this.ocupado) return;
+      if (this.accionFallida === 'crear') return this.crear();
+      if (this.accionFallida === 'validar') return this.validarYAbrir();
+      if (this.accionFallida === 'generar') return this.generar();
+    },
+    /**
+     * Copia la URL de la aplicación al portapapeles (con respaldo para iframes sin permiso).
+     * @param {HTMLInputElement} campo Campo de solo lectura que contiene la URL.
+     */
+    async copiar(campo) {
+      var texto = this.resultado ? this.resultado.urlApp : '';
+      if (!texto) return;
+      var copiado = false;
+      try {
+        await navigator.clipboard.writeText(texto);
+        copiado = true;
+      } catch (_error) {
+        try {
+          campo.select();
+          copiado = document.execCommand('copy');
+        } catch (_error2) {
+          copiado = false;
+        }
+      }
+      this.copiado = copiado;
+      if (copiado) setTimeout(() => { this.copiado = false; }, 2500);
+    },
+    /**
+     * Redirige a la aplicación con la instancia. Usa window.top porque Apps Script corre en un iframe.
+     */
+    abrir() {
+      if (!this.resultado || !this.resultado.urlApp) return;
+      window.top.location.href = this.resultado.urlApp;
+    }
+  };
+};
+
+// Instancia | Registro Alpine: store configInstancia y componente vistaConfigInstancia.
+document.addEventListener('alpine:init', function () {
+  Alpine.store('configInstancia', ConfigInstancia.crearEstado());
+  Alpine.data('vistaConfigInstancia', function () {
+    return {
+      cfg: Alpine.store('configInstancia'),
+      init() { this.cfg.iniciar(); }
+    };
+  });
+});
+</script>
+  </body>
+</html>

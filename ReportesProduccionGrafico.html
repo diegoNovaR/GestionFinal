@@ -1,0 +1,36 @@
+<!-- Reportes | Plantilla de gráfico de producción (canvas g.canvasId): Criterio Reactividad (Poblamiento) - Bloque común incluido en 5 gráficos; espera la variable g (modelo de p.grafico(clave)) en el x-data del contenedor. x-effect redibuja Chart.js al cambiar g.config, la tabla de valores usa x-for y sus botones filtran con p.alternarFiltro. -->
+<div x-show="!g.vacio">
+  <div x-show="p.hayGraficos" class="relative w-full" :class="g.alto"><canvas :id="g.canvasId" role="img" :aria-label="g.accesible" x-effect="App.graficos.dibujar($el, g.config)" x-text="g.accesible"></canvas></div>
+  <p x-show="!p.hayGraficos" class="mb-2 text-xs text-slate-500">El gráfico no está disponible. Consulta los valores:</p>
+  <details class="mt-3 text-xs text-slate-500" :open="!p.hayGraficos">
+    <summary class="min-h-11 cursor-pointer py-3 focus-visible:outline focus-visible:outline-2 focus-visible:outline-primary" x-text="g.interactivo ? 'Filtrar o ver valores del gráfico' : 'Ver valores del gráfico'">Ver valores del gráfico</summary>
+    <table class="w-full text-left text-xs">
+      <caption class="sr-only" x-text="g.titulo"></caption>
+      <thead><tr><th class="py-2 font-semibold">Categoría</th><th class="py-2 text-right font-semibold">Cantidad</th></tr></thead>
+      <tbody>
+        <template x-for="(f, i) in g.filas" :key="i">
+          <tr>
+            <th scope="row" class="py-1.5 font-normal text-slate-600">
+              <button x-show="f.filtro" type="button" @click="p.alternarFiltro(f.filtro)" :aria-pressed="p.filtroActivo(f.filtro)" :aria-label="(p.filtroActivo(f.filtro) ? 'Quitar filtro: ' : 'Filtrar por: ') + f.nombre" class="min-h-11 rounded-lg border border-slate-200 px-3 py-2 text-left text-primary transition-colors hover:bg-slate-50 aria-pressed:border-primary aria-pressed:bg-primary/5" x-text="f.nombre"></button>
+              <span x-show="!f.filtro" x-text="f.nombre"></span>
+            </th>
+            <td class="py-1.5 text-right font-semibold text-slate-900" x-text="f.valor"></td>
+          </tr>
+        </template>
+      </tbody>
+    </table>
+  </details>
+  <div x-show="g.interactivo && g.activas.length" class="mt-2 flex flex-wrap items-center gap-2 text-xs text-slate-600">
+    <span>Filtro activo (pulsa para quitar):</span>
+    <template x-for="f in g.activas" :key="f.nombre">
+      <button type="button" @click="p.alternarFiltro(f.filtro)" aria-pressed="true" :aria-label="'Quitar filtro: ' + f.nombre" class="min-h-11 rounded-lg border border-primary bg-primary/5 px-3 py-2 text-left text-primary" x-text="f.nombre"></button>
+    </template>
+  </div>
+  <p x-show="g.interactivo && !g.activas.length" class="mt-2 text-xs text-slate-500">Pulsa el gráfico para filtrar o usa la tabla de valores con el teclado.</p>
+  <div x-show="g.pieEstilo === 'linea'" class="mt-2 flex flex-wrap gap-x-5 gap-y-3 border-t border-slate-100 pt-4 text-xs text-slate-500">
+    <template x-for="s in g.pie" :key="s.etiqueta"><span><strong class="text-slate-900" x-text="s.valor"></strong> <span x-text="s.etiqueta"></span></span></template>
+  </div>
+  <div x-show="g.pieEstilo === 'grid'" class="mt-2 grid grid-cols-3 gap-2 border-t border-slate-100 pt-4">
+    <template x-for="s in g.pie" :key="s.etiqueta"><div><strong class="block text-lg text-slate-900" x-text="s.valor"></strong><span class="text-xs text-slate-500" x-text="s.etiqueta"></span></div></template>
+  </div>
+</div>

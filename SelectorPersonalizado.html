@@ -1,0 +1,76 @@
+<!-- SelectorPersonalizado | selectorPersonalizado: opciones, metadatos y navegación por teclado. -->
+<div
+  class="relative min-w-0 w-full"
+  @click.outside="cerrar(false)"
+  @focusout="if (!$el.contains($event.relatedTarget)) cerrar(false)"
+  @keydown.escape="escape($event)"
+  @selector-abierto.window="cerrarOtro($event)"
+  @cerrar-selectores.window="cerrar(false)"
+  @resize.window="reubicar()"
+  @scroll.window.capture="reubicar($event)"
+>
+  <input type="hidden" :id="id" :value="seleccion">
+  <button
+    :id="id + 'Trigger'"
+    x-ref="trigger"
+    type="button"
+    role="combobox"
+    @click="alternar()"
+    @keydown.arrow-down.prevent="abrir()"
+    @keydown.arrow-up.prevent="abrir(true)"
+    :disabled="deshabilitado"
+    :aria-expanded="abierto"
+    :aria-controls="id + 'Menu'"
+    :aria-label="config.etiqueta"
+    :aria-required="Boolean(config.requerido)"
+    :aria-invalid="Boolean(errorControl)"
+    :aria-describedby="config.descripcion"
+    aria-haspopup="listbox"
+    :class="[config.compacto ? 'app-date-select flex w-full min-w-0 cursor-pointer items-center justify-between gap-2 rounded-lg border-0 bg-white px-2 py-1.5 text-xs font-semibold text-slate-800 outline-none ring-1 ring-slate-300 ring-inset hover:ring-slate-400 focus:ring-2 focus:ring-primary aria-expanded:ring-2 aria-expanded:ring-primary disabled:cursor-not-allowed disabled:opacity-60' : 'app-picker-trigger flex h-10 w-full cursor-pointer items-center justify-between gap-3 rounded-lg bg-white px-3.5 py-2 text-left text-sm leading-5 text-slate-900 outline-none ring-1 ring-slate-300 ring-inset hover:ring-slate-400 focus-visible:ring-2 focus-visible:ring-primary aria-expanded:ring-2 aria-expanded:ring-primary disabled:cursor-not-allowed disabled:opacity-60', { 'has-error': errorControl }]"
+    class="aria-[invalid=true]:ring-2 aria-[invalid=true]:ring-red-600"
+  >
+    <span
+      class="min-w-0 truncate"
+      :class="!seleccion && !config.compacto ? 'text-slate-400' : 'text-slate-900'"
+      :title="etiquetaSeleccionada(seleccion)"
+      x-text="etiquetaSeleccionada(seleccion)"
+    ></span>
+    <i data-lucide="chevron-down" class="h-4 w-4 shrink-0 text-slate-400 transition-transform" aria-hidden="true"></i>
+  </button>
+  <div
+    :id="id + 'Menu'"
+    x-ref="panel"
+    x-cloak
+    x-show="abierto && !deshabilitado"
+    :style="posicion"
+    role="listbox"
+    :aria-labelledby="id + 'Trigger'"
+    @keydown.arrow-down.prevent="moverFoco($event, 1)"
+    @keydown.arrow-up.prevent="moverFoco($event, -1)"
+    @keydown.home.prevent="extremo($event, false)"
+    @keydown.end.prevent="extremo($event, true)"
+    class="app-select-menu absolute left-0 right-0 top-[calc(100%_+_0.375rem)] z-[70] max-h-60 overflow-y-auto rounded-xl border border-slate-200/90 bg-white p-2 shadow-[0_12px_28px_rgba(15,23,42,0.14)] [&.is-upward]:bottom-[calc(100%_+_0.375rem)] [&.is-upward]:top-auto"
+  >
+    <p x-show="!opciones.length" class="px-3 py-3 text-sm text-slate-500">No hay opciones disponibles</p>
+    <template x-for="opcion in opciones" :key="opcion.valor">
+      <button
+        type="button"
+        role="option"
+        tabindex="-1"
+        data-foco
+        :data-valor="opcion.valor"
+        @click="seleccionar(opcion)"
+        :disabled="Boolean(opcion.deshabilitada)"
+        :aria-selected="seleccion === opcion.valor"
+        :class="{ 'is-selected': seleccion === opcion.valor }"
+        class="app-select-option flex w-full cursor-pointer items-center justify-between gap-3.5 rounded-lg px-3.5 py-2.5 text-left text-sm text-slate-800 transition-colors duration-150 hover:bg-slate-100 hover:text-primary focus-visible:outline focus-visible:outline-2 focus-visible:outline-primary disabled:cursor-not-allowed disabled:bg-transparent disabled:text-slate-300 disabled:opacity-[0.65] [&.is-selected]:bg-primary [&.is-selected]:font-semibold [&.is-selected]:text-white"
+      >
+        <span class="min-w-0 break-words" x-text="opcion.etiqueta"></span>
+        <span class="flex shrink-0 items-center gap-2">
+          <span x-show="opcion.meta" class="ui-badge ui-badge--primary ui-badge--compact app-option-meta" x-text="opcion.meta"></span>
+          <i x-show="seleccion === opcion.valor" data-lucide="check" class="h-4 w-4 shrink-0" aria-hidden="true"></i>
+        </span>
+      </button>
+    </template>
+  </div>
+</div>

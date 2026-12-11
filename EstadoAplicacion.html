@@ -1,0 +1,137 @@
+<script>
+var App = window.App || (window.App = {});
+
+/** Instancia activa (ID de la carpeta de Drive), su nombre y la URL base de la aplicación. */
+App.instancia = typeof INSTANCIA === 'string' ? INSTANCIA : '';
+App.nombreInstancia = typeof NOMBRE_INSTANCIA === 'string' ? NOMBRE_INSTANCIA : '';
+App.urlAplicacion = typeof URL_APP === 'string' ? URL_APP : '';
+
+/**
+ * Invoca una función del servidor anteponiendo la instancia activa como primer argumento.
+ * Solo para funciones que dependen de la instancia.
+ * @param {string} nombre Nombre de la función de Apps Script.
+ * @param {...*} argumentos Argumentos que siguen a la instancia.
+ * @returns {Promise<*>} Promesa con la respuesta del servidor.
+ */
+App.servidor = function (nombre) {
+  var argumentos = Array.prototype.slice.call(arguments, 1);
+  return new Promise(function (resolver, rechazar) {
+    var ejecutor = google.script.run.withSuccessHandler(resolver).withFailureHandler(rechazar);
+    ejecutor[nombre].apply(ejecutor, [App.instancia].concat(argumentos));
+  });
+};
+
+/**
+ * Lee una preferencia almacenada en localStorage con valor de respaldo.
+ * @param {string} clave Clave de almacenamiento.
+ * @param {string} alternativa Valor por defecto si no existe o falla el acceso.
+ * @returns {string} Valor almacenado o alternativa.
+ */
+App.leerPreferencia = function (clave, alternativa) {
+  try {
+    return localStorage.getItem(clave) || alternativa;
+  } catch (_error) {
+    return alternativa;
+  }
+};
+
+/**
+ * Guarda una preferencia en localStorage silenciando errores de cuota o permisos.
+ * @param {string} clave Clave de almacenamiento.
+ * @param {string} valor Valor a persistir.
+ */
+App.guardarPreferencia = function (clave, valor) {
+  try {
+    localStorage.setItem(clave, valor);
+  } catch (_error) {
+    // La sesión continúa normalmente sin persistencia local.
+  }
+};
+
+/**
+ * Estado reactivo global compartido entre Alpine.js y vistas cliente.
+ */
+App.estado = {
+  modulo: App.leerPreferencia('active_module', 'actividades'),
+  colapsada: App.leerPreferencia('sidebar_collapsed', 'false') === 'true',
+  drive: { estado: 'pendiente', mensaje: 'Cargando carpeta', carpetaDrive: null, plantillas: [] },
+  classroom: { clases: [] },
+  actividades: [],
+  temasPorClase: {},
+  cargas: {
+    drive: 'pendiente',
+    classroom: 'pendiente',
+    actividades: 'pendiente'
+  }
+};
+
+/**
+ * Obtiene un elemento del DOM por su identificador.
+ * @param {string} id ID del elemento.
+ * @returns {HTMLElement|null} Elemento encontrado o null.
+ */
+App.$ = function (id) {
+  return document.getElementById(id);
+};
+
+/**
+ * Asigna texto plano a un elemento del DOM si existe.
+ * @param {string} id ID del elemento.
+ * @param {string} valor Texto a establecer.
+ */
+App.texto = function (id, valor) {
+  var nodo = App.$(id);
+  if (nodo) nodo.textContent = valor || '';
+};
+
+/**
+ * Inicializa o actualiza los iconos Lucide presentes en el documento.
+ */
+App.iconos = function () {
+  if (window.lucide) lucide.createIcons();
+};
+
+/**
+ * Valida y sanitiza URLs externas permitiendo solo dominios de Google Drive, Docs o Classroom.
+ * @param {string} valor URL a validar.
+ * @returns {string} URL segura o '#' si no es un dominio autorizado.
+ */
+App.urlExterna = function (valor) {
+  var url = String(valor || '').trim();
+  return /^https:\/\/(drive|docs|classroom)\.google\.com\//i.test(url) ? url : '#';
+};
+
+document.addEventListener('alpine:init', function () {
+  // Registra el estado reactivo compartido en el store global de Alpine.js
+  App.estado = Alpine.reactive(App.estado);
+});
+
+/**
+ * Inicializa la aplicación tras el registro de componentes y montaje de Alpine.
+ */
+App.iniciar = function () {
+  document.documentElement.classList.remove('sidebar-initially-collapsed', 'sidebar-preparing');
+  try {
+    App.cargarUsuario();
+  } catch (error) {
+    console.error('No se pudo iniciar el perfil', error);
+    App.renderizarUsuario();
+  }
+  App.cargarModulo(App.estado.modulo);
+  Alpine.nextTick(App.iconos);
+};
+
+/**
+ * Dispara la carga de datos del módulo correspondiente según la clave indicada.
+ * @param {string} modulo Clave del módulo a cargar ('actividades', 'reportes', 'plantillas', 'configuracion').
+ * @returns {*} Promesa o resultado de la llamada de carga.
+ */
+App.cargarModulo = function (modulo) {
+  if (modulo === 'actividades') return Alpine.store('actividades').cargar();
+  if (modulo === 'reportes') return Alpine.store('reportes').cargar();
+  if (modulo === 'configuracion') Alpine.store('ajustesInstancia').cargar();
+  if (modulo === 'plantillas' || modulo === 'configuracion') return Alpine.store('drive').cargar();
+};
+
+document.addEventListener('alpine:initialized', App.iniciar, { once: true });
+</script>

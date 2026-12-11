@@ -1,0 +1,210 @@
+<!-- Plantillas | Contenedor de Vista (section): Criterio Navegación - Contenedor principal del CU Visualizar Plantillas activado mediante x-show="estado.modulo === 'plantillas'". -->
+<section x-data="vistaPlantillas" :aria-busy="drive.cargando" class="flex min-h-full w-full flex-1 flex-col">
+  <!-- Plantillas | Esqueleto de Carga (#templatesSkeleton): Criterio Reactividad (Loading) - Muestra el esqueleto inicial mientras responde la llamada a Google Drive mediante x-show="!drive.cargado" y se oculta automáticamente al procesar la respuesta. -->
+  <div
+    id="templatesSkeleton"
+    x-show="!drive.cargado"
+    class="flex min-h-full w-full flex-1 flex-col space-y-6 pb-12"
+    role="status"
+    aria-busy="true"
+    aria-label="Cargando plantillas de seguimiento"
+  >
+    <div class="min-w-0 space-y-2">
+      <div class="animate-pulse bg-slate-200/80 h-8 w-72 max-w-full rounded-lg"></div>
+      <div class="animate-pulse bg-slate-200/80 h-4 w-96 max-w-full rounded-md"></div>
+    </div>
+    <div class="w-full rounded-xl border border-slate-200 bg-white p-4 shadow-sm">
+      <div class="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
+        <div class="space-y-2">
+          <div class="animate-pulse bg-slate-200/80 h-4 w-44 rounded-md"></div>
+          <div class="animate-pulse bg-slate-200/80 h-3.5 w-64 max-w-full rounded-md"></div>
+        </div>
+        <div class="animate-pulse bg-slate-200/80 h-10 w-full rounded-lg sm:w-36"></div>
+      </div>
+    </div>
+    <?!= include('SkeletonTarjetasPlantillas'); ?>
+    <span class="sr-only">Cargando</span>
+  </div>
+  <!-- Plantillas | Contenedor de Datos (#templatesContent): Criterio Reactividad (Poblamiento) - Se hace visible reactivamente cuando la respuesta del servidor ha llegado mediante x-show="drive.cargado". -->
+  <div id="templatesContent" x-show="drive.cargado" class="flex min-h-full w-full flex-1 flex-col">
+    <div class="min-w-0">
+      <h2 class="font-extrabold text-2xl tracking-tight text-slate-900 sm:text-3xl">
+        Plantillas de Seguimiento
+      </h2>
+      <p class="mt-1 text-sm text-slate-600">
+        Archivos y formatos de investigación sincronizados desde Google Drive
+      </p>
+    </div>
+    <!-- Plantillas | Tarjeta Informativa de Carpeta Drive (#templatesFolderCard): Criterio Reactividad (Poblamiento de Datos) - Muestra datos devueltos por el servidor: nombre (#templatesFolderName con x-text), ID (#templatesFolderId con x-text) y enlace directo a Google Drive (#templatesFolderLink con :href). -->
+    <section
+      id="templatesFolderCard"
+      x-show="drive.valida"
+      class="mt-6 w-full rounded-xl border border-slate-200 bg-white p-4 shadow-sm"
+    >
+      <div class="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
+        <div class="min-w-0 space-y-1">
+          <div class="flex flex-wrap items-center gap-2">
+            <h3 class="break-words font-semibold text-sm text-slate-900">Nombre de la carpeta: <span id="templatesFolderName" class="uppercase" x-text="drive.carpeta?.nombre"></span></h3>
+            <span class="ui-badge ui-badge--success ui-badge--compact">
+              <i data-lucide="circle-check" class="h-3 w-3" aria-hidden="true"></i>Verificada
+            </span>
+          </div>
+          <p class="break-all text-xs text-slate-500">
+            ID: <span id="templatesFolderId" class="text-slate-700" x-text="drive.carpeta?.id"></span>
+          </p>
+        </div>
+        <a
+          id="templatesFolderLink"
+          :href="url(drive.carpeta?.url)"
+          target="_blank"
+          rel="noopener noreferrer"
+          class="pressable-link inline-flex min-h-10 items-center justify-center gap-2 rounded-lg bg-primary px-4 font-medium text-sm text-white shadow-sm hover:bg-primary-700"
+        >
+          <i data-lucide="external-link" class="h-4 w-4" aria-hidden="true"></i>Abrir en Drive
+        </a>
+      </div>
+    </section>
+    <div class="mt-5 flex min-h-0 flex-1 flex-col">
+      <!-- Plantillas | Esqueleto de Carga de Lista (#templatesListSkeleton): Criterio Reactividad (Loading) - Esqueleto visible durante el refresco o reintento de sincronización mediante x-show="drive.cargando && drive.cargado". -->
+      <div id="templatesListSkeleton" x-show="drive.cargando && drive.cargado" class="w-full" role="status" aria-label="Actualizando plantillas">
+        <?!= include('SkeletonTarjetasPlantillas'); ?>
+        <span class="sr-only">Cargando</span>
+      </div>
+      <!-- Plantillas | Banner de Error y Botón de Reintento (#templatesError / #templatesRetry): Criterio Reactividad (Loading y Recuperación) - Notificación de error mostrada con x-show="drive.error" y botón de reintento @click="drive.cargar(true)" deshabilitado reactivamente durante la consulta con :disabled="drive.cargando". -->
+      <div id="templatesError" x-show="drive.error" role="alert" class="w-full rounded-xl border border-red-200 bg-red-50 p-4 text-sm text-red-800">
+        <p x-text="drive.error"></p>
+        <button id="templatesRetry" type="button" @click="drive.cargar(true)" :disabled="drive.cargando" class="mt-2 min-h-10 font-semibold underline disabled:opacity-50">Reintentar</button>
+      </div>
+      <!-- Plantillas | Sección de Estado Vacío (#templatesEmpty): Criterio Reactividad (Poblamiento) - Panel informativo mostrado mediante x-show="!drive.cargando && !drive.error && !plantillas.length" cuando no hay plantillas válidas en la carpeta de Drive. -->
+      <section
+        id="templatesEmpty"
+        x-show="!drive.cargando && !drive.error && !plantillas.length"
+        class="w-full rounded-xl border-2 border-dashed border-slate-200 bg-slate-50/50 py-10 text-center sm:py-12"
+      >
+        <div class="mx-auto max-w-sm space-y-1 px-5">
+          <h3 id="templatesEmptyTitle" class="font-semibold text-sm text-slate-800">
+            No hay plantillas de seguimiento disponibles
+          </h3>
+          <p id="templatesEmptyDescription" class="text-xs text-slate-500">
+            Agrega archivos compatibles a la carpeta configurada de Google Drive
+          </p>
+        </div>
+      </section>
+      <!-- Plantillas | Cuadrícula de Tarjetas (#templatesGrid): Criterio Reactividad (Poblamiento de Datos con x-for) - Recorre declarativamente las plantillas validadas devueltas por el servidor mediante <template x-for="plantilla in visibles" :key="plantilla.id">. -->
+      <div
+        id="templatesGrid"
+        x-show="!drive.cargando && !drive.error && plantillas.length"
+        class="grid min-h-0 w-full flex-none grid-cols-1 gap-4 sm:grid-cols-2 xl:grid-cols-3 2xl:grid-cols-4"
+      >
+        <template x-for="plantilla in visibles" :key="plantilla.id">
+          <!-- Plantillas | Tarjeta de Plantilla (<article>): Criterio Reactividad (Poblamiento) - Renderizado dinámico de datos del servidor: nombre (x-text), formato badge (x-text), frecuencia de uso (x-text) y botón enlace a Google Drive (:href). -->
+          <article class="flex flex-col justify-between space-y-4 rounded-2xl border border-slate-200/90 bg-white px-5 pb-5 pt-5 shadow-sm sm:px-6 sm:pt-6">
+            <div class="space-y-4">
+              <div class="flex items-start justify-between gap-3">
+                <h3 class="min-w-0 break-words font-bold text-sm leading-snug text-slate-900" x-text="plantilla.nombre"></h3>
+                <span class="ui-badge ui-badge--success ui-badge--compact ui-badge--format">
+                  <i data-lucide="file-spreadsheet" class="h-3 w-3" aria-hidden="true"></i>
+                  <span x-text="plantilla.formato || 'XLSX'"></span>
+                </span>
+              </div>
+              <div class="space-y-3 border-t border-slate-100 pt-3 text-xs text-slate-600">
+                <div class="flex items-center justify-between gap-3">
+                  <span>Frecuencia de uso</span>
+                  <span class="ui-badge ui-badge--primary ui-badge--compact" x-text="textoUsos(plantilla)"></span>
+                </div>
+                <div class="flex items-start justify-between gap-3">
+                  <span>Tamaño</span>
+                  <span class="font-medium text-slate-800">Hoja de cálculo en nube</span>
+                </div>
+              </div>
+            </div>
+            <div class="pt-2">
+              <a :href="url(plantilla.enlaceWeb)" target="_blank" rel="noopener noreferrer" class="pressable-link inline-flex min-h-11 w-full items-center justify-center gap-2 rounded-lg bg-primary px-4 font-semibold text-sm text-white shadow-sm hover:bg-primary-700">
+                <i data-lucide="external-link" class="h-4 w-4" aria-hidden="true"></i>Abrir plantilla
+              </a>
+            </div>
+          </article>
+        </template>
+      </div>
+      <!-- Plantillas | Paginador de Resultados (#templatesPagination): Criterio Navegación y Reactividad (Paginación con x-for) - Muestra resumen dinámico de paginación con x-text y genera la botonera interactiva de navegación entre páginas mediante <template x-for="numero in numerosPagina" :key="numero">. -->
+      <div
+        id="templatesPagination"
+        x-show="!drive.cargando && !drive.error && plantillas.length"
+        class="mt-10 flex w-full flex-none flex-col gap-3 pt-8 pb-4 sm:flex-row sm:items-center sm:justify-between"
+      >
+        <p id="templatesPaginationSummary" class="font-medium text-xs text-slate-600">
+          Mostrando <strong class="font-semibold text-slate-900" x-text="inicio + 1"></strong> a <strong class="font-semibold text-slate-900" x-text="fin"></strong> de <strong class="font-semibold text-slate-900" x-text="plantillas.length"></strong> <span x-text="plantillas.length === 1 ? 'plantilla' : 'plantillas'"></span>
+        </p>
+        <div id="templatesPaginationControls" x-show="paginas > 1" class="flex w-full flex-wrap items-center justify-center gap-1.5 sm:ml-auto sm:w-auto sm:justify-end">
+          <button
+            id="templatesPreviousPage"
+            type="button"
+            @click="cambiarPagina(paginaActual - 1)"
+            :disabled="paginaActual === 1"
+            class="app-pagination-button min-w-[5.5rem]"
+          >
+            <i data-lucide="chevron-left" class="mr-1 h-3.5 w-3.5" aria-hidden="true"></i>
+            Anterior
+          </button>
+          <div id="templatesPageButtons" class="flex max-w-full items-center gap-1 overflow-x-auto px-0.5">
+            <template x-for="numero in numerosPagina" :key="numero">
+              <button
+                type="button"
+                @click="cambiarPagina(numero)"
+                :class="{ 'is-active': numero === paginaActual }"
+                :aria-current="numero === paginaActual ? 'page' : null"
+                :aria-label="'Página ' + numero"
+                class="app-pagination-button"
+                x-text="numero"
+              ></button>
+            </template>
+          </div>
+          <button
+            id="templatesNextPage"
+            type="button"
+            @click="cambiarPagina(paginaActual + 1)"
+            :disabled="paginaActual === paginas"
+            class="app-pagination-button min-w-[5.5rem]"
+          >
+            Siguiente
+            <i data-lucide="chevron-right" class="ml-1 h-3.5 w-3.5" aria-hidden="true"></i>
+          </button>
+        </div>
+      </div>
+    </div>
+  </div>
+</section>
+<script>
+var App = window.App || (window.App = {});
+/**
+ * Componente reactivo para el listado, paginación y enlaces de plantillas de Drive.
+ */
+document.addEventListener('alpine:init', function () {
+  Alpine.data('vistaPlantillas', function () {
+    return {
+      drive: Alpine.store('drive'),
+      pagina: 1,
+      porPagina: 12,
+      url: App.urlExterna,
+      get plantillas() { return this.drive.plantillas; },
+      get paginas() { return Math.max(1, Math.ceil(this.plantillas.length / this.porPagina)); },
+      get numerosPagina() { return Array.from({ length: this.paginas }, (_, indice) => indice + 1); },
+      get paginaActual() { return Math.min(this.pagina, this.paginas); },
+      get inicio() { return (this.paginaActual - 1) * this.porPagina; },
+      get fin() { return Math.min(this.inicio + this.porPagina, this.plantillas.length); },
+      get visibles() { return this.plantillas.slice(this.inicio, this.inicio + this.porPagina); },
+      textoUsos(plantilla) {
+        var usos = Number(plantilla.frecuenciaUso || 0);
+        return 'Usada ' + usos + ' ' + (usos === 1 ? 'vez' : 'veces');
+      },
+      cambiarPagina(numero) {
+        this.pagina = Math.max(1, Math.min(numero, this.paginas));
+      },
+      init() {
+        this.$watch('visibles', () => this.$nextTick(App.iconos));
+        this.$nextTick(App.iconos);
+      }
+    };
+  });
+});
+</script>

@@ -1,0 +1,105 @@
+<header
+  class="relative z-10 flex h-16 shrink-0 items-center justify-between border-b border-slate-200 bg-white px-4 lg:px-8"
+>
+  <div class="flex min-w-0 items-center gap-3 md:gap-4">
+    <div class="flex min-w-0 items-center gap-2.5 md:hidden" aria-label="Sistema de Investigación">
+      <span class="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-primary/5 text-primary">
+        <i data-lucide="microscope" class="h-5 w-5" aria-hidden="true"></i>
+      </span>
+      <span class="text-sm font-bold leading-tight tracking-tight text-slate-900">
+        Sistema de <span class="block text-primary">Investigación</span>
+      </span>
+    </div>
+    <h1 id="pageTitle" x-text="tituloVista" class="hidden font-semibold text-base text-slate-800 md:block md:text-lg">
+      Actividades de seguimiento
+    </h1>
+  </div>
+  <div class="flex shrink-0 items-center gap-3 md:p-1.5 md:pr-2.5">
+    <div
+      id="currentUserSkeleton"
+      class="flex items-center gap-3"
+      aria-label="Cargando usuario"
+    >
+      <div class="animate-pulse bg-slate-200/80 h-9 w-9 rounded-full"></div>
+      <div class="hidden flex-col gap-1.5 sm:flex">
+        <div class="animate-pulse bg-slate-200/80 h-4 w-44 rounded-md"></div>
+        <div class="animate-pulse bg-slate-200/80 h-4 w-28 rounded-full"></div>
+      </div>
+    </div>
+    <div id="currentUserProfile" class="hidden items-center gap-3" role="group" aria-label="Cuenta del usuario">
+      <div
+        id="currentUserInitials"
+        class="flex h-9 w-9 items-center justify-center rounded-full bg-primary text-xs font-bold text-white"
+        aria-hidden="true"
+      >
+        AD
+      </div>
+      <div class="hidden flex-col items-start text-left sm:flex">
+        <span id="currentUserEmail" class="max-w-56 truncate text-sm font-semibold text-slate-800"></span>
+        <span class="ui-badge ui-badge--primary ui-badge--compact mt-0.5">
+          <i data-lucide="shield-check" class="h-3 w-3"></i>ADMINISTRADOR
+        </span>
+      </div>
+    </div>
+  </div>
+</header>
+<nav id="mobileNav" aria-label="Navegación principal" class="relative z-10 flex min-h-[4.5rem] shrink-0 gap-2 overflow-x-auto border-b border-slate-200 bg-white px-3 py-2 md:hidden">
+  <!-- Accesos de navegación para pantallas pequeñas. -->
+  <template x-for="modulo in modulos" :key="modulo[0]">
+    <button
+      type="button"
+      @click="ir(modulo[0])"
+      :data-module="modulo[0]"
+      :aria-label="modulo[3]"
+      :aria-current="estado.modulo === modulo[0] ? 'page' : null"
+      :class="estado.modulo === modulo[0] ? 'bg-primary/5 text-primary ring-1 ring-inset ring-primary/10' : 'text-slate-600 hover:bg-slate-50'"
+      class="flex min-h-14 min-w-max flex-1 flex-col items-center justify-center gap-1 rounded-xl px-1 py-2 text-xs font-medium transition-colors focus-visible:outline focus-visible:outline-2 focus-visible:outline-primary"
+    >
+      <i :data-lucide="modulo[2]" class="h-5 w-5 shrink-0" aria-hidden="true"></i>
+      <span class="whitespace-nowrap text-center leading-tight" x-text="modulo[0] === 'configuracion' ? 'Ajustes' : modulo[1]"></span>
+    </button>
+  </template>
+</nav>
+<script>
+var App = window.App || (window.App = {});
+
+/**
+ * Muestra el esqueleto de carga del perfil de usuario y oculta los datos.
+ */
+App.mostrarSkeletonUsuario = function () {
+  App.$('currentUserSkeleton')?.classList.remove('hidden');
+  App.$('currentUserProfile')?.classList.add('hidden');
+  App.$('currentUserProfile')?.classList.remove('flex');
+};
+
+/**
+ * Renderiza los datos del usuario autenticado (correo, iniciales e insignia).
+ * @param {Object} [usuario] Datos del usuario actual.
+ */
+App.renderizarUsuario = function (usuario) {
+  App.texto('currentUserEmail', usuario && usuario.correo ? usuario.correo : 'Usuario no disponible');
+  App.texto('currentUserInitials', usuario && usuario.iniciales ? usuario.iniciales : '--');
+  App.$('currentUserProfile')?.setAttribute('aria-label', 'Cuenta del usuario: ' + (usuario && usuario.correo ? usuario.correo : 'Usuario no disponible'));
+  App.$('currentUserSkeleton')?.classList.add('hidden');
+  App.$('currentUserProfile')?.classList.remove('hidden');
+  App.$('currentUserProfile')?.classList.add('flex');
+};
+
+/**
+ * Consulta la información del usuario autenticado al servidor.
+ * @returns {Promise<Object|null>} Promesa con los datos del usuario o null en error.
+ */
+App.cargarUsuario = async function () {
+  App.mostrarSkeletonUsuario();
+  try {
+    var usuario = await new Promise((resolver, rechazar) => {
+      google.script.run.withSuccessHandler(resolver).withFailureHandler(rechazar).obtenerUsuarioActual();
+    });
+    App.renderizarUsuario(usuario);
+    return usuario;
+  } catch (_error) {
+    App.renderizarUsuario();
+    return null;
+  }
+};
+</script>

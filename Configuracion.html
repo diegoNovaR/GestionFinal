@@ -1,0 +1,247 @@
+<!-- Configuración | Contenedor de Vista (section): Criterio Navegación - Contenedor principal del CU Configurar Carpeta activado mediante x-show="estado.modulo === 'configuracion'". -->
+<section x-data="vistaConfiguracion" :aria-busy="drive.cargando" class="flex min-h-full w-full flex-1 flex-col">
+  <!-- Configuración | Esqueleto de Carga (#configurationSkeleton): Criterio Reactividad (Loading) - Muestra el esqueleto inicial mientras responde el servidor mediante x-show="!drive.cargado" y se oculta automáticamente al procesar la respuesta. -->
+  <div
+    id="configurationSkeleton"
+    x-show="!drive.cargado"
+    class="w-full space-y-6 pb-12"
+    role="status"
+    aria-busy="true"
+    aria-label="Cargando configuración"
+  >
+    <div class="space-y-2">
+      <div class="animate-pulse bg-slate-200/80 h-8 w-72 max-w-full rounded-lg"></div>
+      <div class="animate-pulse bg-slate-200/80 h-4 w-96 max-w-full rounded-md"></div>
+    </div>
+
+    <div class="flex w-full flex-col rounded-2xl border border-slate-200/80 bg-white shadow-sm">
+      <div class="space-y-2 border-b border-slate-100 p-5 sm:p-6">
+        <div class="flex flex-col gap-2 sm:flex-row sm:items-center sm:justify-between">
+          <div>
+            <div class="animate-pulse bg-slate-200/80 h-5 w-64 max-w-full rounded-md"></div>
+          </div>
+          <div class="animate-pulse bg-slate-200/80 h-6 w-36 rounded-full"></div>
+        </div>
+      </div>
+
+      <div class="space-y-5 p-5 sm:p-6">
+        <div class="space-y-2">
+          <div class="animate-pulse bg-slate-200/80 h-3.5 w-full rounded-md"></div>
+          <div class="animate-pulse bg-slate-200/80 h-3.5 w-4/5 rounded-md"></div>
+        </div>
+        <div class="space-y-2">
+          <div class="animate-pulse bg-slate-200/80 h-4 w-36 rounded-md"></div>
+          <div class="animate-pulse bg-slate-200/80 h-11 w-full rounded-lg"></div>
+        </div>
+        <div class="space-y-2">
+          <div class="animate-pulse bg-slate-200/80 h-4 w-28 rounded-md"></div>
+          <div class="animate-pulse bg-slate-200/80 h-11 w-full rounded-lg"></div>
+        </div>
+      </div>
+    </div>
+    <span class="sr-only">Cargando</span>
+  </div>
+  <!-- Configuración | Contenedor de Datos (#configurationContent): Criterio Reactividad (Poblamiento) - Se hace visible reactivamente cuando la respuesta del servidor ha llegado mediante x-show="drive.cargado". -->
+  <div id="configurationContent" x-show="drive.cargado" class="flex min-h-0 w-full flex-1 flex-col">
+    <div class="min-w-0">
+      <h2 class="font-extrabold text-2xl tracking-tight text-slate-900 sm:text-3xl">
+        Configuración
+      </h2>
+      <p class="mt-1 text-sm text-slate-600">
+        Instancia activa del sistema y carpeta de Google Drive donde se encuentran las plantillas de seguimiento.
+      </p>
+    </div>
+
+    <!-- Configuración | Tarjeta de Instancia Activa (#configInstanceCard): Criterio Reactividad (Poblamiento de Datos) - Muestra el nombre (x-text="nombreInstancia") y el ID (x-text="idInstancia") de la instancia con la que inició la aplicación, el enlace a su carpeta raíz (:href="url(drive.datos.instancia?.url)") y el enlace "Cambiar de instancia" (:href="urlCambio") que vuelve a la vista de configuración inicial. -->
+    <section id="configInstanceCard" class="mt-6 w-full rounded-2xl border border-slate-200 bg-white shadow-sm" aria-labelledby="configInstanceTitle">
+      <div class="flex flex-col gap-2 border-b border-slate-100 p-5 sm:flex-row sm:items-center sm:justify-between sm:p-6">
+        <h3 id="configInstanceTitle" class="font-bold text-base text-slate-900 sm:text-lg">Instancia activa</h3>
+        <a
+          id="configChangeInstance"
+          x-show="urlCambio"
+          :href="urlCambio"
+          target="_top"
+          rel="noopener"
+          class="inline-flex min-h-10 w-fit items-center rounded-lg border border-primary bg-white px-4 text-sm font-semibold text-primary shadow-sm hover:bg-slate-50 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary"
+        >Cambiar de instancia</a>
+      </div>
+      <dl class="space-y-4 p-5 text-sm sm:p-6">
+        <div>
+          <dt class="font-medium text-slate-500">Nombre de la instancia</dt>
+          <dd id="configInstanceName" class="break-words font-semibold text-slate-900" x-text="nombreInstancia || 'Sin nombre'"></dd>
+        </div>
+        <div>
+          <dt class="font-medium text-slate-500">ID de la instancia (carpeta raíz en Drive)</dt>
+          <dd id="configInstanceId" class="break-all text-slate-700" x-text="idInstancia"></dd>
+        </div>
+        <div x-show="drive.datos.instancia?.url">
+          <a
+            id="configInstanceLink"
+            :href="url(drive.datos.instancia?.url)"
+            target="_blank"
+            rel="noopener noreferrer"
+            class="inline-flex items-center gap-1.5 font-semibold text-xs text-primary hover:underline focus-visible:outline focus-visible:outline-2 focus-visible:outline-primary"
+          ><i data-lucide="external-link" class="h-3.5 w-3.5" aria-hidden="true"></i>Abrir carpeta de la instancia en Drive</a>
+        </div>
+      </dl>
+    </section>
+
+    <?!= include('ConfiguracionInstancia'); ?>
+
+    <section class="mt-6 w-full rounded-2xl border border-slate-200 bg-white shadow-sm">
+      <div class="flex flex-col gap-2 border-b border-slate-100 p-5 sm:flex-row sm:items-center sm:justify-between sm:p-6">
+        <div>
+          <h3 class="font-bold text-base text-slate-900 sm:text-lg">
+            Carpeta de Plantillas de Seguimiento
+          </h3>
+        </div>
+        <!-- Configuración | Insignia de Estado y Loading (#configStatusBadge): Criterio Reactividad (Loading) - Badge dinámico que muestra spinner SVG de carga mientras drive.cargando es true, e icono de verificación o error según drive.valida, con texto reactivo x-text="estadoTexto". -->
+        <span
+          id="configStatusBadge"
+          class="ui-badge w-fit"
+          :class="drive.valida ? 'ui-badge--success' : drive.cargando ? 'ui-badge--warning' : 'ui-badge--destructive'"
+        >
+          <svg x-show="drive.valida" class="h-3.5 w-3.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="10"></circle><path d="m9 12 2 2 4-4"></path></svg>
+          <svg x-show="drive.cargando" class="h-3.5 w-3.5 animate-spin" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21 12a9 9 0 1 1-6.219-8.56"></path></svg>
+          <svg x-show="!drive.valida && !drive.cargando" class="h-3.5 w-3.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="10"></circle><line x1="12" x2="12" y1="8" y2="12"></line><line x1="12" x2="12.01" y1="16" y2="16"></line></svg>
+          <span id="configStatus" x-text="estadoTexto"></span>
+        </span>
+      </div>
+
+      <div class="space-y-5 p-5 sm:p-6">
+        <p class="text-xs leading-relaxed text-slate-600 sm:text-sm">
+          Indica la carpeta de Google Drive donde residen los formatos y plantillas.
+        </p>
+        <!-- Configuración | Banner de Error y Botón de Reintento: Criterio Reactividad (Loading y Recuperación) - Notificación de error mostrada con x-show="drive.error" y botón interactivo @click="drive.cargar(true)" deshabilitado reactivamente durante la consulta con :disabled="drive.cargando". -->
+        <div x-show="drive.error" role="alert" class="rounded-lg bg-red-50 p-3 text-sm text-red-800">
+          <p x-text="drive.error"></p>
+          <button type="button" @click="drive.cargar(true)" :disabled="drive.cargando" class="mt-2 min-h-10 font-semibold underline disabled:opacity-50">Reintentar</button>
+        </div>
+        <!-- Configuración | Campo de Selección y Enlace (#configFolderLink / #configFolderSelection): Criterio Reactividad (Poblamiento de Datos) - Enlace web directo a la carpeta en Google Drive (:href) y nombre dinámico de la carpeta devuelto por el servidor (x-text). -->
+        <div>
+          <div class="mb-2 flex items-center justify-between">
+            <label class="block text-sm font-medium text-slate-700">Carpeta vinculada</label>
+            <a
+              id="configFolderLink"
+              x-show="drive.valida"
+              :href="url(drive.carpeta?.url)"
+              target="_blank"
+              rel="noopener noreferrer"
+              class="inline-flex items-center gap-1.5 font-semibold text-xs text-primary hover:underline"
+            >
+              <i data-lucide="external-link" class="h-3.5 w-3.5" aria-hidden="true"></i>Abrir en Drive
+            </a>
+          </div>
+          <div
+            class="flex min-h-11 items-center gap-2 rounded-lg border border-slate-300 bg-slate-50 px-3 text-sm text-slate-600"
+          >
+            <span id="configFolderSelection" class="break-words" x-text="drive.carpeta?.nombre || drive.mensaje || 'Carpeta no configurada'"></span>
+          </div>
+        </div>
+        <!-- Configuración | Campo de Texto de ID (#configFolderId): Criterio Reactividad (Poblamiento de Datos) - Input de solo lectura enlazado al identificador único de carpeta devuelto por el servidor mediante :value="drive.carpeta?.id || ''" y placeholder dinámico de carga. -->
+        <div>
+          <label for="configFolderId" class="mb-2 block text-sm font-medium text-slate-700">
+            ID de carpeta
+          </label>
+          <input
+            id="configFolderId"
+            type="text"
+            :value="drive.carpeta?.id || ''"
+            :placeholder="drive.cargando ? 'Cargando ID de carpeta' : 'Sin ID de carpeta'"
+            readonly
+            class="min-h-11 w-full rounded-lg border border-slate-300 bg-slate-50 px-3 text-sm text-slate-500 outline-none"
+          />
+        </div>
+      </div>
+    </section>
+  </div>
+</section>
+<script>
+var App = window.App || (window.App = {});
+/**
+ * Crea el store reactivo de Drive: validación de carpeta y llamadas al servidor.
+ * @returns {Object} Store reactivo de configuración de Drive.
+ */
+App.crearEstadoDrive = function () {
+  var solicitud = null;
+  var fueCargado = false;
+  return {
+    get cargas() { return App.estado.cargas.drive; },
+    get cargando() { return this.cargas === 'cargando'; },
+    get cargado() {
+      if (this.cargas === 'cargada' || this.cargas === 'error') fueCargado = true;
+      if (this.cargas === 'pendiente') fueCargado = false;
+      return fueCargado;
+    },
+    get datos() { return App.estado.drive || {}; },
+    get carpeta() { return this.datos.carpetaDrive || null; },
+    get mensaje() { return this.datos.mensaje || ''; },
+    get valida() { return this.datos.estado === 'verificada' && Boolean(this.carpeta); },
+    get error() {
+      if (this.cargando || this.valida) return '';
+      return this.mensaje || 'No se pudo verificar la carpeta de plantillas.';
+    },
+    get plantillas() {
+      return (this.datos.plantillas || []).filter(function (plantilla) {
+        return plantilla.estructuraValida !== false;
+      });
+    },
+    /**
+     * Consulta la configuración de Drive de la instancia al servidor con límite de espera (15s).
+     * @param {boolean} [forzar] Si es true, ignora el estado cargado previo.
+     * @returns {Promise<Object>} Promesa con la configuración de Drive.
+     */
+    async cargar(forzar) {
+      if (solicitud) return solicitud;
+      if (!forzar && this.cargas === 'cargada') return this.datos;
+      App.estado.cargas.drive = 'cargando';
+      if (!this.carpeta) {
+        App.estado.drive = { estado: 'cargando', mensaje: 'Cargando carpeta', carpetaDrive: null, plantillas: [] };
+      }
+      var temporizador;
+      var limite = new Promise(function (resolver, rechazar) {
+        temporizador = setTimeout(function () {
+          rechazar(new Error('No se pudo cargar la configuración de Drive'));
+        }, 15000);
+      });
+      solicitud = Promise.race([App.servidor('obtenerConfiguracionDrive'), limite])
+        .then(datos => {
+          if (!datos || !datos.estado) throw new Error('Respuesta de configuración de Drive no válida.');
+          App.estado.drive = datos;
+          App.estado.cargas.drive = 'cargada';
+          return datos;
+        })
+        .catch(error => {
+          var mensaje = error.message || 'No se pudo cargar la configuración de Drive';
+          App.estado.drive = { estado: 'invalida', mensaje: mensaje, carpetaDrive: null, plantillas: [] };
+          App.estado.cargas.drive = 'error';
+          return App.estado.drive;
+        })
+        .finally(() => {
+          clearTimeout(temporizador);
+          solicitud = null;
+        });
+      return solicitud;
+    }
+  };
+};
+document.addEventListener('alpine:init', function () {
+  Alpine.store('drive', App.crearEstadoDrive());
+  Alpine.data('vistaConfiguracion', function () {
+    return {
+      drive: Alpine.store('drive'),
+      url: App.urlExterna,
+      get nombreInstancia() { return Alpine.store('ajustesInstancia').nombreOriginal || App.nombreInstancia; },
+      get idInstancia() { return App.instancia; },
+      get urlCambio() { return /^https:\/\/script\.google\.com\//.test(App.urlAplicacion) ? App.urlAplicacion : ''; },
+      get estadoTexto() {
+        if (this.drive.cargando) return 'Verificando conexión con Drive';
+        return this.drive.valida ? 'Conexión activa con Drive' : 'Error de conexión';
+      },
+      init() {
+        this.$nextTick(App.iconos);
+      }
+    };
+  });
+});
+</script>

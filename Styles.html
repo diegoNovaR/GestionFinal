@@ -1,0 +1,144 @@
+<style>
+:root {
+  --app-primary: #011fa4;
+  --app-primary-dark: #011985;
+  --app-bg: #f8fafc;
+  --app-surface: #ffffff;
+  --app-line: #e2e8f0;
+  --app-muted: #94a3b8;
+  --app-text-soft: #334155;
+  --app-ease: 150ms ease-in-out;
+}
+
+html, body { max-width: 100%; overflow-x: hidden; }
+
+/* .ui-badge: base compartida por tarjetas, plantillas y reportes. */
+.ui-badge {
+  display: inline-flex;
+  flex-shrink: 0;
+  align-items: center;
+  gap: 0.375rem;
+  white-space: nowrap;
+  border: 1px solid;
+  border-radius: 9999px;
+  padding: 0.125rem 0.625rem;
+  font-size: 0.75rem;
+  line-height: 1rem;
+  font-weight: 600;
+  letter-spacing: 0.025em;
+  transition: color var(--app-ease), background-color var(--app-ease), border-color var(--app-ease);
+}
+.ui-badge--compact {
+  gap: 0.25rem;
+  padding: 0.125rem 0.5rem;
+  font-size: 0.625rem;
+  line-height: 0.875rem;
+  letter-spacing: normal;
+}
+.ui-badge--format { text-transform: uppercase; letter-spacing: 0.05em; }
+.ui-badge--primary { border-color: #c1d0f5; background: #eef2fc; color: var(--app-primary); }
+.ui-badge--success { border-color: #a7f3d0; background: #ecfdf5; color: #047857; }
+.ui-badge--warning { border-color: #fde68a; background: #fffbeb; color: #b45309; }
+.ui-badge--destructive { border-color: #fecaca; background: #fef2f2; color: #b91c1c; }
+
+/* Botones y enlaces pulsables; .app-pagination-button lo comparten Actividades, Plantillas y Reportes. */
+button:not(:disabled) { cursor: pointer; }
+button:not(:disabled), .pressable-link { transition: transform var(--app-ease); }
+button:not(:disabled):active, .pressable-link:active { transform: scale(0.98); }
+.collapse-button:not(:disabled):active { transform: scale(0.95); }
+.app-pagination-button {
+  display: inline-flex;
+  height: 2.5rem;
+  min-width: 2.5rem;
+  align-items: center;
+  justify-content: center;
+  border: 1px solid var(--app-line);
+  border-radius: 0.5rem;
+  background: var(--app-surface);
+  padding: 0 0.75rem;
+  color: var(--app-text-soft);
+  font-size: 0.75rem;
+  line-height: 1rem;
+  font-weight: 500;
+  box-shadow: 0 1px 2px rgb(15 23 42 / 5%);
+  transition: all var(--app-ease);
+}
+.app-pagination-button:not(:disabled):hover { background: var(--app-bg); }
+.app-pagination-button.is-active {
+  border-color: var(--app-primary);
+  background: var(--app-primary);
+  color: #ffffff;
+}
+.app-pagination-button.is-active:not(:disabled):hover {
+  border-color: var(--app-primary-dark);
+  background: var(--app-primary-dark);
+}
+.app-pagination-button:disabled {
+  cursor: not-allowed;
+  background: var(--app-bg);
+  color: var(--app-muted);
+  opacity: 0.7;
+}
+
+/* .app-field.has-error y .app-picker-trigger.has-error: borde de error. */
+.app-field-error {
+  margin-top: 0.375rem;
+  color: #dc2626;
+  font-size: 0.75rem;
+  line-height: 1rem;
+}
+.app-field.has-error, .app-picker-trigger.has-error { box-shadow: inset 0 0 0 1px #dc2626; }
+.app-field.has-error:focus, .app-picker-trigger.has-error:focus { box-shadow: inset 0 0 0 2px #dc2626; }
+
+/* Sidebar colapsable: .sidebar-collapsed y .sidebar-initially-collapsed. */
+.sidebar-transition { transition: width 0.3s ease-in-out; }
+.sidebar-preparing .sidebar-transition,
+.sidebar-preparing .label-transition,
+.sidebar-preparing .sidebar-header,
+.sidebar-preparing #desktopSidebar > nav,
+.sidebar-preparing .collapse-button svg { transition: none !important; }
+.desktop-sidebar { min-width: 0; }
+.desktop-sidebar > nav {
+  overflow-y: auto;
+  overflow-x: hidden;
+  transition: padding-right 0.3s ease-in-out, padding-left 0.3s ease-in-out;
+}
+.sidebar-header { transition: padding-right 0.3s ease-in-out, padding-left 0.3s ease-in-out; }
+.label-transition {
+  display: block;
+  flex-shrink: 0;
+  overflow: hidden;
+  transition: max-width 0.3s ease-in-out, margin 0.3s ease-in-out, opacity 0.3s ease-in-out;
+}
+.collapse-button { display: flex !important; cursor: pointer; }
+.collapse-button svg { transition: transform 0.3s ease-in-out; }
+.sidebar-initially-collapsed #desktopSidebar { width: 5rem; }
+.sidebar-initially-collapsed #desktopSidebar > nav,
+.sidebar-collapsed > nav { overflow: visible !important; padding-right: 1.125rem; padding-left: 1.125rem; }
+.sidebar-initially-collapsed #desktopSidebar .sidebar-header,
+.sidebar-collapsed .sidebar-header { padding-right: 1.375rem; padding-left: 1.375rem; }
+.sidebar-initially-collapsed #desktopSidebar .sidebar-label,
+.sidebar-initially-collapsed #desktopSidebar .brand-label,
+.sidebar-collapsed .sidebar-label,
+.sidebar-collapsed .brand-label { max-width: 0; margin-left: 0; opacity: 0; overflow: hidden; }
+.sidebar-initially-collapsed #desktopSidebar .nav-button { justify-content: center; }
+.sidebar-initially-collapsed #desktopSidebar .collapse-button svg,
+.sidebar-collapsed .collapse-button svg { transform: rotate(180deg); }
+
+/* Flecha girada cuando el selector tiene aria-expanded="true". */
+.app-picker-trigger[aria-expanded="true"] > svg,
+.app-picker-trigger[aria-expanded="true"] > i svg,
+.app-date-select[aria-expanded="true"] svg { transform: rotate(180deg); }
+
+/* Opciones de selector: separación y contraste del badge en .app-select-option.is-selected. */
+.app-select-option + .app-select-option { margin-top: 0.2rem; }
+.app-select-option.is-selected .app-option-meta {
+  border-color: rgb(255 255 255 / 25%);
+  background: rgb(255 255 255 / 20%);
+  color: #ffffff;
+}
+
+@media (max-width: 1023px) {
+  .collapse-button { display: none !important; }
+}
+</style>

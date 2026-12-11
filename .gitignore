@@ -1,0 +1,9 @@
+# Plantilla del docente y datos de referencia: solo para pruebas locales, no se publican
+referencia/
+
+# Configuración de clasp del proyecto original (solo lectura, no se usa para subir código)
+.clasp.original.json
+
+node_modules/
+*.log
+.DS_Store
