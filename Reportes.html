@@ -9,7 +9,7 @@
       <!-- Reportes | Botón Descargar PDF (#reportDownloadPdf): Criterio Reactividad (Loading) - :disabled y texto "Generando PDF…" según r.generandoPdf; la generación se ejecuta en el navegador. -->
       <button id="reportDownloadPdf" type="button" @click="App.descargarReportePdf()" :disabled="r.generandoPdf || !r.tareaActual" class="inline-flex min-h-11 shrink-0 items-center justify-center gap-2 rounded-lg bg-primary px-4 py-2.5 text-sm font-semibold text-white hover:bg-primary-700 disabled:cursor-not-allowed disabled:opacity-60" title="Exporta los filtros actuales y todas las filas, no solo la página visible"><i data-lucide="download" class="h-4 w-4" aria-hidden="true"></i><span x-text="r.generandoPdf ? 'Generando PDF…' : 'Descargar PDF'">Descargar PDF</span></button>
     </div>
-    <p id="reportPdfStatus" class="mt-2 text-xs text-slate-600 empty:hidden" role="status" aria-live="polite"></p>
+    <p id="reportPdfStatus" class="mt-2 text-xs text-slate-600 empty:hidden" role="status" aria-live="polite" x-text="r.mensajePdf"></p>
   </div>
   <!-- Reportes | Mensaje de error (#reportsError): Criterio Reactividad (Loading) - x-show="r.error"; Reintentar llama r.cargar(true) y se deshabilita con :disabled="r.cargando". -->
   <div id="reportsError" x-show="r.error" role="alert" class="min-w-0 rounded-2xl border border-slate-200 bg-white p-5 shadow-[0_1px_2px_rgb(0_0_0_/_0.03)]">
