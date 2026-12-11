@@ -599,54 +599,6 @@ function listarCopiasDemostracion_(carpeta) {
 }
 
 /**
- * Obtiene de Classroom los investigadores asignados a una tarea, el estado de su entrega y el archivo
- * de su copia de la plantilla. IMPLEMENTACIÓN PROVISIONAL: P3 puede reemplazarla manteniendo la forma
- * del resultado. Requiere los permisos de lista de estudiantes y de correos de perfil.
- * @param {string} idClase ID de la clase de Classroom.
- * @param {string} idTarea ID de la tarea (CourseWork).
- * @returns {Array<{idUsuario: string, nombre: string, correo: string, estado: string, idArchivo: string}>} Entradas.
- */
-function obtenerEntradasClassroom_(idClase, idTarea) {
-  var estudiantes = [];
-  var token = '';
-  do {
-    var parametros = { pageSize: 100 };
-    if (token) parametros.pageToken = token;
-    var respuesta = Classroom.Courses.Students.list(idClase, parametros);
-    (respuesta.students || []).forEach(function(e) { estudiantes.push(e); });
-    token = respuesta.nextPageToken || '';
-  } while (token);
-
-  var entregasPorUsuario = {};
-  token = '';
-  do {
-    var parametrosEntrega = { pageSize: 100 };
-    if (token) parametrosEntrega.pageToken = token;
-    var respuestaEntregas = Classroom.Courses.CourseWork.StudentSubmissions.list(idClase, idTarea, parametrosEntrega);
-    (respuestaEntregas.studentSubmissions || []).forEach(function(e) { entregasPorUsuario[e.userId] = e; });
-    token = respuestaEntregas.nextPageToken || '';
-  } while (token);
-
-  return estudiantes.map(function(estudiante) {
-    var entrega = entregasPorUsuario[estudiante.userId] || {};
-    var entregada = entrega.state === 'TURNED_IN' || entrega.state === 'RETURNED';
-    var idArchivo = '';
-    var adjuntos = (entrega.assignmentSubmission && entrega.assignmentSubmission.attachments) || [];
-    for (var i = 0; i < adjuntos.length; i += 1) {
-      if (adjuntos[i].driveFile && adjuntos[i].driveFile.id) { idArchivo = adjuntos[i].driveFile.id; break; }
-    }
-    var perfil = estudiante.profile || {};
-    return {
-      idUsuario: estudiante.userId,
-      nombre: perfil.name && perfil.name.fullName ? perfil.name.fullName : '',
-      correo: perfil.emailAddress || '',
-      estado: entregada ? (entrega.late ? 'Tardía' : 'Puntual') : 'Pendiente',
-      idArchivo: entregada ? idArchivo : ''
-    };
-  });
-}
-
-/**
  * Devuelve las clases y tareas que se ofrecen en Reportes: las actividades de seguimiento registradas
  * en la instancia más, si existe la carpeta «Demostración», una clase y tarea de demostración.
  * @param {string} instancia ID de la carpeta de la instancia.
@@ -691,7 +643,7 @@ function construirReporteTarea_(instancia, contexto, catalogos, idTarea) {
   } else {
     var actividad = obtenerActividadesRegistradasLocalmente(instancia).filter(function(a) { return String(a.idTarea) === String(idTarea); })[0];
     if (!actividad) throw new Error('La tarea no existe en esta instancia.');
-    entradas = obtenerEntradasClassroom_(actividad.idClase, actividad.idTarea).map(function(entrada) {
+    entradas = obtenerCopiasInvestigadores(actividad.idClase, actividad.idTarea).map(function(entrada) {
       return Object.assign({}, entrada, { hojas: entrada.idArchivo ? leerHojasCopia_(entrada.idArchivo) : null });
     });
   }
