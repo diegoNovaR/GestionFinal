@@ -34,6 +34,7 @@ function obtenerConfiguracionDrive(instancia) {
     var carpeta = contexto.carpetaPlantillas;
     var archivos = carpeta.getFiles();
     var plantillas = [];
+    var reglas = null;
 
     while (archivos.hasNext()) {
       var archivo = archivos.next();
@@ -43,7 +44,8 @@ function obtenerConfiguracionDrive(instancia) {
         mimeType === 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet';
 
       if (esPlantilla) {
-        var validacion = validarEstructuraPlantilla_(archivo);
+        reglas = reglas || leerReglasPlantilla_(contexto.carpeta);
+        var validacion = validarEstructuraPlantilla_(archivo, reglas);
         plantillas.push({
           id: archivo.getId(),
           nombre: archivo.getName(),
@@ -162,40 +164,140 @@ function obtenerFrecuenciasUsoDesdeTareas(plantillas, instancia) {
   return frecuencias;
 }
 
+/** Pestaña de la hoja «Catalogos» con las reglas de estructura de la plantilla (FA-005). */
+var HOJA_REGLAS_PLANTILLA = 'ReglasPlantilla';
+var ENCABEZADOS_REGLAS_PLANTILLA = ['Hoja', 'Texto requerido', 'En la fila de'];
+
 /**
- * Valida la estructura real de una plantilla de seguimiento (FA-005): que existan sus hojas y los
- * encabezados mínimos de cada una. Usa el mismo mapa de la plantilla (PLANTILLA_HOJAS,
- * PLANTILLA_TABLAS, PLANTILLA_INVESTIGADOR, PLANTILLA_FICHAS, en ReportesDatos.js) que la lectura
- * de datos de Reportes, así ambas siempre coinciden.
+ * Reglas iniciales, generadas desde el mapa de la plantilla (ReportesDatos.js) para que la validación
+ * y la lectura de Reportes coincidan. Cada regla: [hoja, texto requerido, encabezado de su fila].
+ * Sin «En la fila de», el texto puede estar en cualquier celda; con texto vacío solo se exige la hoja.
+ * @returns {Array<Array<string>>} Reglas en el orden de las hojas de la plantilla.
+ */
+function reglasPlantillaPredeterminadas_() {
+  var reglas = [];
+  Object.keys(PLANTILLA_HOJAS).forEach(function(categoria) {
+    var hoja = PLANTILLA_HOJAS[categoria];
+    if (categoria === 'investigador') {
+      Object.keys(PLANTILLA_INVESTIGADOR).forEach(function(clave) { reglas.push([hoja, PLANTILLA_INVESTIGADOR[clave].etiqueta, '']); });
+    } else if (PLANTILLA_FICHAS[categoria]) {
+      reglas.push([hoja, PLANTILLA_FICHAS[categoria].nombre, '']);
+      reglas.push([hoja, PLANTILLA_FICHAS[categoria].responsable, '']);
+    } else {
+      var tabla = PLANTILLA_TABLAS[categoria];
+      reglas.push([hoja, tabla.ancla, '']);
+      Object.keys(tabla.campos).forEach(function(campo) { reglas.push([hoja, tabla.campos[campo], tabla.ancla]); });
+    }
+  });
+  reglas.push([HOJA_VALIDACION_BASE, '', '']);
+  return reglas;
+}
+
+/**
+ * Lee las reglas de estructura de la pestaña «ReglasPlantilla» de la hoja «Catalogos» de la instancia.
+ * Si la pestaña no existe la crea con las reglas predeterminadas, que el equipo puede editar.
+ * @param {GoogleAppsScript.Drive.Folder} carpeta Carpeta raíz de la instancia.
+ * @returns {Array<Array<string>>} Reglas [hoja, texto requerido, encabezado de su fila].
+ */
+function leerReglasPlantilla_(carpeta) {
+  try {
+    asegurarCatalogosInstancia_(carpeta);
+    var archivos = carpeta.getFilesByName(NOMBRE_ARCHIVO_CATALOGOS);
+    if (!archivos.hasNext()) return reglasPlantillaPredeterminadas_();
+    var libro = SpreadsheetApp.openById(archivos.next().getId());
+    var hoja = libro.getSheetByName(HOJA_REGLAS_PLANTILLA);
+    if (!hoja) {
+      var predeterminadas = reglasPlantillaPredeterminadas_();
+      hoja = libro.insertSheet(HOJA_REGLAS_PLANTILLA);
+      hoja.getRange(1, 1, 1, 3).setValues([ENCABEZADOS_REGLAS_PLANTILLA]).setFontWeight('bold');
+      hoja.getRange(2, 1, predeterminadas.length, 3).setValues(predeterminadas);
+      hoja.setFrozenRows(1);
+      return predeterminadas;
+    }
+    if (hoja.getLastRow() < 2) return reglasPlantillaPredeterminadas_();
+    var reglas = hoja.getRange(2, 1, hoja.getLastRow() - 1, 3).getValues()
+      .map(function(fila) { return [textoCeldaPlantilla_(fila[0]), textoCeldaPlantilla_(fila[1]), textoCeldaPlantilla_(fila[2])]; })
+      .filter(function(regla) { return regla[0]; });
+    return reglas.length ? reglas : reglasPlantillaPredeterminadas_();
+  } catch (error) {
+    console.error('No se pudieron leer las reglas de plantilla; se usan las predeterminadas', error);
+    return reglasPlantillaPredeterminadas_();
+  }
+}
+
+/**
+ * Valida la estructura real de una plantilla de seguimiento (FA-005) con las reglas de la instancia:
+ * que existan sus hojas y, en cada una, los textos requeridos.
  * @param {GoogleAppsScript.Drive.File} archivo Archivo de la plantilla en Drive.
+ * @param {Array<Array<string>>} reglas Reglas [hoja, texto requerido, encabezado de su fila].
  * @returns {{valida: boolean, erroresEstructura: Array<string>, hojasValidacion: Array<{nombre: string, errores: Array<string>}>}}
  */
-function validarEstructuraPlantilla_(archivo) {
-  var hojasValidacion = [];
-  var erroresEstructura = [];
+function validarEstructuraPlantilla_(archivo, reglas) {
   var libro;
   try {
     libro = SpreadsheetApp.openById(archivo.getId());
   } catch (error) {
-    erroresEstructura.push('No se pudo abrir el archivo como hoja de cálculo.');
-    return { valida: false, erroresEstructura: erroresEstructura, hojasValidacion: hojasValidacion };
+    return { valida: false, erroresEstructura: ['No se pudo abrir el archivo como hoja de cálculo.'], hojasValidacion: [] };
   }
+  return validarLibroConReglas_(function(nombre) {
+    var hoja = libro.getSheetByName(nombre);
+    return hoja ? leerValoresHojaPlantilla_(hoja) : null;
+  }, reglas);
+}
 
-  Object.keys(PLANTILLA_HOJAS).forEach(function(categoria) {
-    var nombreHoja = PLANTILLA_HOJAS[categoria];
-    var hoja = libro.getSheetByName(nombreHoja);
-    var errores = !hoja
-      ? ['No se encontró la hoja ' + nombreHoja + '.']
-      : validarEncabezadosHojaPlantilla_(categoria, leerValoresHojaPlantilla_(hoja));
-    hojasValidacion.push({ nombre: nombreHoja, errores: errores });
-    errores.forEach(function(error) { erroresEstructura.push(nombreHoja + ': ' + error); });
+/**
+ * Aplica las reglas a un libro (función pura, para poder probarla sin Apps Script).
+ * @param {function(string): ?Array<Array<*>>} valoresDeHoja Devuelve los valores de una hoja o null si no existe.
+ * @param {Array<Array<string>>} reglas Reglas [hoja, texto requerido, encabezado de su fila].
+ * @returns {{valida: boolean, erroresEstructura: Array<string>, hojasValidacion: Array<{nombre: string, errores: Array<string>}>}}
+ */
+function validarLibroConReglas_(valoresDeHoja, reglas) {
+  var porHoja = {};
+  var orden = [];
+  reglas.forEach(function(regla) {
+    if (!porHoja[regla[0]]) { porHoja[regla[0]] = []; orden.push(regla[0]); }
+    porHoja[regla[0]].push(regla);
   });
 
-  var erroresBase = libro.getSheetByName(HOJA_VALIDACION_BASE) ? [] : ['No se encontró la hoja ' + HOJA_VALIDACION_BASE + '.'];
-  hojasValidacion.push({ nombre: HOJA_VALIDACION_BASE, errores: erroresBase });
-  erroresBase.forEach(function(error) { erroresEstructura.push(HOJA_VALIDACION_BASE + ': ' + error); });
-
+  var erroresEstructura = [];
+  var hojasValidacion = orden.map(function(nombreHoja) {
+    var valores = valoresDeHoja(nombreHoja);
+    var errores = valores ? validarHojaConReglas_(valores, porHoja[nombreHoja]) : ['No se encontró la hoja ' + nombreHoja + '.'];
+    errores.forEach(function(error) { erroresEstructura.push(nombreHoja + ': ' + error); });
+    return { nombre: nombreHoja, errores: errores };
+  });
   return { valida: erroresEstructura.length === 0, erroresEstructura: erroresEstructura, hojasValidacion: hojasValidacion };
+}
+
+/**
+ * Valida una hoja: un texto sin «En la fila de» debe aparecer en alguna celda (por prefijo); con él,
+ * debe estar en la misma fila que ese encabezado (texto exacto, sin tildes ni mayúsculas).
+ * @param {Array<Array<*>>} valores Valores de la hoja.
+ * @param {Array<Array<string>>} reglas Reglas de esta hoja.
+ * @returns {Array<string>} Errores encontrados (vacío si cumple).
+ */
+function validarHojaConReglas_(valores, reglas) {
+  var errores = [];
+  var anclasFaltantes = {};
+  reglas.forEach(function(regla) {
+    var texto = normalizarTextoPlantilla_(regla[1]);
+    var ancla = normalizarTextoPlantilla_(regla[2]);
+    if (!texto) return;
+    if (!ancla) {
+      if (!buscarEtiquetaPlantilla_(valores, texto)) errores.push('No se encontró el encabezado "' + texto + '".');
+      return;
+    }
+    var fila = valores.filter(function(f) { return (f || []).some(function(c) { return normalizarTextoPlantilla_(c) === ancla; }); })[0];
+    if (!fila) {
+      if (!anclasFaltantes[ancla]) errores.push('No se encontró el encabezado "' + ancla + '".');
+      anclasFaltantes[ancla] = true;
+      return;
+    }
+    if (!fila.some(function(c) { return normalizarTextoPlantilla_(c) === texto; })) {
+      errores.push('Falta el encabezado "' + texto + '" junto a "' + ancla + '".');
+    }
+  });
+  return errores;
 }
 
 /**
@@ -207,47 +309,6 @@ function leerValoresHojaPlantilla_(hoja) {
   var filas = Math.min(hoja.getLastRow() || 1, REPORTE_FILAS_LECTURA);
   var columnas = Math.min(hoja.getLastColumn() || 1, REPORTE_COLUMNAS_LECTURA);
   return hoja.getRange(1, 1, filas, columnas).getValues();
-}
-
-/**
- * Valida los encabezados mínimos de una hoja de la plantilla según su categoría.
- * @param {string} categoria Clave de PLANTILLA_HOJAS.
- * @param {Array<Array<*>>} valores Valores leídos de la hoja.
- * @returns {Array<string>} Errores encontrados (vacío si todo está presente).
- */
-function validarEncabezadosHojaPlantilla_(categoria, valores) {
-  if (categoria === 'investigador') {
-    return Object.keys(PLANTILLA_INVESTIGADOR).reduce(function(errores, clave) {
-      var etiqueta = PLANTILLA_INVESTIGADOR[clave].etiqueta;
-      if (!buscarEtiquetaPlantilla_(valores, etiqueta)) errores.push('No se encontró la etiqueta "' + etiqueta + '".');
-      return errores;
-    }, []);
-  }
-
-  if (categoria === 'semilleros' || categoria === 'grupos') {
-    var reglasFicha = PLANTILLA_FICHAS[categoria];
-    var errores = [];
-    if (!buscarEtiquetaPlantilla_(valores, reglasFicha.nombre)) errores.push('No se encontró la etiqueta "' + reglasFicha.nombre + '".');
-    if (!buscarEtiquetaPlantilla_(valores, reglasFicha.responsable)) errores.push('No se encontró la etiqueta "' + reglasFicha.responsable + '".');
-    return errores;
-  }
-
-  var definicion = PLANTILLA_TABLAS[categoria];
-  var posicionAncla = null;
-  for (var f = 0; f < valores.length && !posicionAncla; f += 1) {
-    for (var c = 0; c < (valores[f] || []).length; c += 1) {
-      if (normalizarTextoPlantilla_(valores[f][c]) === definicion.ancla) { posicionAncla = { fila: f, columna: c }; break; }
-    }
-  }
-  if (!posicionAncla) return ['No se encontró el encabezado "' + definicion.ancla + '".'];
-
-  var filaEncabezado = valores[posicionAncla.fila];
-  return Object.keys(definicion.campos).reduce(function(errores, campo) {
-    var textoCampo = definicion.campos[campo];
-    var encontrado = filaEncabezado.some(function(celda) { return normalizarTextoPlantilla_(celda) === textoCampo; });
-    if (!encontrado) errores.push('Falta el encabezado "' + textoCampo + '" junto a "' + definicion.ancla + '".');
-    return errores;
-  }, []);
 }
 
 /**

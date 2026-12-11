@@ -1,0 +1,6 @@
+# No subir a Apps Script: pruebas locales con Node y archivos auxiliares
+pruebas/**
+.prueba-local/**
+.claude/**
+**/node_modules/**
+README.md
