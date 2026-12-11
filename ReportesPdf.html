@@ -1,5 +1,5 @@
 <script>
-// Exportación a PDF.
+// Exportacion a PDF
 App.cargarLibreriasReportePdf = async function () {
   var cargar = function (url) {
     return new Promise(function (resolver, rechazar) {
@@ -23,8 +23,8 @@ App.cargarLibreriasReportePdf = async function () {
   if (!window.jspdf.jsPDF.API.autoTable) throw new Error('Tablas PDF no disponibles');
 };
 /**
- * Reúne los datos del reporte actual leyendo los stores de Alpine (sin tocar el DOM).
- * @returns {Object} Datos para armar el PDF.
+ * Reune los datos del reporte actual leyendo los stores de Alpine (sin tocar el DOM)
+ * @returns {Object} Datos para armar el PDF
  */
 App.prepararReportePdf = function () {
   var r = Alpine.store('reportes');
@@ -65,7 +65,7 @@ App.prepararReportePdf = function () {
     })
   };
 };
-// Conteo de publicaciones por grupo de H-index (antes App.resumenHIndexReporte, que se borra en la limpieza).
+// Conteo de publicaciones por grupo de H-index (antes App.resumenHIndexReporte, que se borra en la limpieza)
 App.resumenHIndexPdf = function (registros) {
   var p = Alpine.store('reportesProduccion');
   var publicaciones = registros.filter(function (r) { return ['articulos', 'conferencias'].includes(r.categoria); });
@@ -229,7 +229,9 @@ App.crearReportePdf = function (reporte) {
   }
   return doc;
 };
-/** Genera y descarga el PDF del reporte actual con los filtros vigentes. */
+// Ajustar temporalmente solo para pruebas visuales; mantener en 0 para uso normal.
+App.DEMORA_PRUEBA_PDF_MS = 0;
+/** Genera y descarga el PDF del reporte actual con los filtros vigentes */
 App.descargarReportePdf = async function () {
   var r = Alpine.store('reportes');
   if (r.generandoPdf || !r.cargado || !r.tareaActual) return;
@@ -237,6 +239,9 @@ App.descargarReportePdf = async function () {
   r.mensajePdf = 'Preparando el reporte con los filtros actuales…';
   try {
     await new Promise(function (resolver) { setTimeout(resolver, 50); }); // deja pintar el botón antes del trabajo pesado
+    if (App.DEMORA_PRUEBA_PDF_MS > 0) {
+      await new Promise(function (resolver) { setTimeout(resolver, App.DEMORA_PRUEBA_PDF_MS); });
+    }
     var reporte = App.prepararReportePdf();
     await App.cargarLibreriasReportePdf();
     var doc = App.crearReportePdf(reporte);
