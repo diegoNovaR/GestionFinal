@@ -7,3 +7,6 @@ referencia/
 node_modules/
 *.log
 .DS_Store
+
+# Cada integrante usa su propio .clasp.json (apunta a su copia de pruebas de Apps Script)
+.clasp.json
