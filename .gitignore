@@ -10,3 +10,6 @@ node_modules/
 
 # Cada integrante usa su propio .clasp.json (apunta a su copia de pruebas de Apps Script)
 .clasp.json
+
+# Prueba local con servidor simulado
+.prueba-local/

@@ -21,7 +21,7 @@ Todo el código es del lado de Apps Script con Alpine.js en la interfaz; los dat
 | `Demostracion.js` | Copias de demostración con datos ficticios |
 | `Config.html`, `ConfiguracionInstancia.html` | Pantallas de configuración |
 | `Actividades.html`, `ModalGenerarActividad.html`, `FormularioActividad.html` | CU-001 |
-| `Reportes*.html`, `ScriptReportes.html` | CU-002 |
+| `Reportes*.html`, `EstadoReportes*.html`, `ReportesPdf.html` | CU-002 |
 
 ## Cómo probarlo
 
