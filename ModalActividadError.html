@@ -1,0 +1,42 @@
+<!-- Error | Diálogo Modal (#errorActivityModal): Criterio Navegación (Transición Modal) - Contenedor del diálogo modal de error visible reactivamente con x-show="form.modal === 'error'", trampa de foco x-trap y retroceso con tecla Escape. -->
+<div
+  id="errorActivityModal"
+  x-data="generacionActividad"
+  x-cloak
+  x-show="form.modal === 'error'"
+  x-trap.inert.noscroll="form.modal === 'error'"
+  @keydown.escape.window="if (form.modal === 'error') form.volver()"
+  class="fixed inset-0 z-[80] flex items-center justify-center p-4"
+>
+  <div class="fixed inset-0 bg-black/40 backdrop-blur-sm"></div>
+  <section
+    class="relative z-10 max-h-[calc(100dvh_-_2rem)] w-full max-w-sm overflow-y-auto rounded-2xl bg-white p-6 text-center shadow-2xl"
+    role="dialog"
+    aria-modal="true"
+    aria-labelledby="errorTitle"
+  >
+    <div class="flex flex-col items-center justify-center pt-2">
+      <div class="min-w-0 w-full">
+        <h3 id="errorTitle" class="font-bold text-xl text-slate-900">Error al generar actividad</h3>
+        <!-- Error | Mensaje de Error del Servidor (#errorMessage): Criterio Reactividad (Poblamiento) - Renderiza reactivamente el mensaje de error devuelto por la llamada al servidor mediante x-text="form.error". -->
+        <p
+          id="errorMessage"
+          x-text="form.error"
+          role="alert"
+          class="mt-2 max-w-full break-words text-sm leading-relaxed text-slate-600 [overflow-wrap:anywhere]"
+        >
+          Ocurrió un inconveniente al generar la actividad de seguimiento.
+        </p>
+      </div>
+    </div>
+    <!-- Error | Botón Entendido (#acceptError): Criterio Navegación - Botón interactivo que regresa al formulario para permitir corregir o reintentar el envío mediante @click="form.volver()". -->
+    <button
+      id="acceptError"
+      @click="form.volver()"
+      type="button"
+      class="mt-6 inline-flex h-11 w-full items-center justify-center rounded-xl bg-primary px-5 font-semibold text-[15px] text-white shadow-sm hover:bg-primary-700"
+    >
+      Entendido
+    </button>
+  </section>
+</div>

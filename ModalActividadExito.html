@@ -1,0 +1,49 @@
+<!-- Éxito | Diálogo Modal (#successActivityModal): Criterio Navegación (Transición Modal) - Contenedor del diálogo modal de resultado exitoso visible reactivamente con x-show="form.modal === 'exito'", trampa de foco x-trap y finalización con tecla Escape. -->
+<div
+  id="successActivityModal"
+  x-data="generacionActividad"
+  x-cloak
+  x-show="form.modal === 'exito'"
+  x-trap.inert.noscroll="form.modal === 'exito'"
+  @keydown.escape.window="if (form.modal === 'exito') form.finalizar()"
+  class="fixed inset-0 z-[80] flex items-center justify-center p-4"
+>
+  <div class="fixed inset-0 bg-black/40 backdrop-blur-sm"></div>
+  <section
+    class="relative z-10 w-full max-w-sm rounded-2xl bg-white p-6 text-center shadow-2xl"
+    role="dialog"
+    aria-modal="true"
+    aria-labelledby="successTitle"
+  >
+    <div class="flex flex-col items-center justify-center pt-2">
+      <div>
+        <h3 id="successTitle" class="font-bold text-xl text-slate-900">Actividad generada con éxito</h3>
+        <p id="successMessage" class="mt-2 text-sm leading-relaxed text-slate-600">
+          ¡Actividad de seguimiento generada con éxito!
+        </p>
+        <!-- Éxito | Enlace a Google Classroom (#successClassroomLink): Criterio Reactividad (Poblamiento de Datos) - Enlace externo que abre la tarea creada directamente en Google Classroom mediante :href="url(form.resultado?.enlace)" devuelto por la llamada al servidor. -->
+        <a
+          id="successClassroomLink"
+          x-show="url(form.resultado?.enlace) !== '#'"
+          :href="url(form.resultado?.enlace)"
+          href="#"
+          target="_blank"
+          rel="noreferrer"
+          class="pressable-link mt-3 inline-flex items-center gap-1.5 font-semibold text-sm text-primary hover:underline"
+        >
+          <i data-lucide="external-link" class="h-4 w-4"></i>
+          Abrir en Classroom
+        </a>
+      </div>
+    </div>
+    <!-- Éxito | Botón Aceptar (#acceptSuccess): Criterio Navegación - Botón interactivo que cierra el flujo modal y refresca el listado de actividades del servidor mediante @click="form.finalizar()". -->
+    <button
+      id="acceptSuccess"
+      @click="form.finalizar()"
+      type="button"
+      class="mt-6 inline-flex h-11 w-full items-center justify-center rounded-xl bg-primary px-5 font-semibold text-[15px] text-white shadow-sm hover:bg-primary-700"
+    >
+      Aceptar
+    </button>
+  </section>
+</div>
